@@ -1,0 +1,2125 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>متتبع التدفئة الذكي V8 - طرطوس / رأس الكتان</title>
+
+<!-- =====================================================================
+     [SECTION 1: STYLES, THEME & CIRCULAR GAUGES]
+     ===================================================================== -->
+<style>
+  :root {
+    --bg: #090e1a; --card: #131c2e; --card2: #1c273d; --text: #f8fafc;
+    --muted: #94a3b8; --accent: #f97316; --blue: #38bdf8; --green: #10b981;
+    --red: #ef4444; --yellow: #f59e0b; --purple: #a855f7; --border: #263349;
+  }
+  * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+  body { margin: 0; background: var(--bg); color: var(--text); padding-bottom: 85px; }
+
+  /* Header & Location Switcher */
+  header { background: rgba(19, 28, 46, 0.96); backdrop-filter: blur(10px); padding: 10px 14px; border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 30; }
+  .header-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  header h1 { margin: 0; font-size: 1rem; color: var(--accent); display: flex; align-items: center; gap: 6px; }
+  .weather-pill { font-size: 0.72rem; padding: 3px 9px; border-radius: 12px; background: var(--card2); color: var(--blue); border: 1px solid var(--border); }
+
+  .loc-bar { display: flex; gap: 6px; background: var(--bg); padding: 4px; border-radius: 10px; border: 1px solid var(--border); }
+  .loc-btn { flex: 1; padding: 7px; border-radius: 7px; font-size: 0.78rem; font-weight: bold; background: transparent; color: var(--muted); border: none; cursor: pointer; transition: 0.2s; }
+  .loc-btn.active-tartus { background: var(--blue); color: #000; }
+  .loc-btn.active-village { background: var(--green); color: #000; }
+
+  /* Containers & Cards */
+  .container { padding: 12px; max-width: 660px; margin: auto; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px; margin-bottom: 12px; box-shadow: 0 4px 14px rgba(0,0,0,0.25); }
+  .card-title { font-size: 0.9rem; font-weight: bold; color: var(--blue); margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .stat-box { background: var(--bg); padding: 10px 8px; border-radius: 10px; text-align: center; border: 1px solid var(--border); }
+  .stat-val { font-size: 1.02rem; font-weight: bold; color: var(--text); }
+  .stat-lbl { font-size: 0.68rem; color: var(--muted); margin-top: 3px; }
+
+  /* Power Status Banner */
+  .power-banner { display: flex; justify-content: space-between; align-items: center; padding: 9px 12px; border-radius: 11px; margin-bottom: 10px; font-size: 0.8rem; border: 1px solid var(--border); }
+  .power-on { background: rgba(16, 185, 129, 0.14); border-color: var(--green); color: #a7f3d0; }
+  .power-off { background: rgba(239, 68, 68, 0.13); border-color: var(--red); color: #fecaca; }
+
+  /* Gauges (SVG Rings) */
+  .gauge-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+  .gauge-card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 12px; text-align: center; position: relative; }
+  .gauge-title { font-size: 0.76rem; font-weight: bold; color: var(--muted); margin-bottom: 6px; }
+  .gauge-svg { width: 104px; height: 104px; transform: rotate(-90deg); }
+  .gauge-bg { fill: none; stroke: var(--bg); stroke-width: 9; }
+  .gauge-fg { fill: none; stroke-width: 9; stroke-linecap: round; transition: stroke-dashoffset 0.5s ease, stroke 0.3s; }
+  .gauge-center { position: absolute; top: 52px; left: 50%; transform: translateX(-50%); text-align: center; }
+  .gauge-num { font-size: 0.95rem; font-weight: bold; color: var(--text); display: block; }
+  .gauge-sub { font-size: 0.64rem; color: var(--muted); }
+  .gauge-foot { font-size: 0.7rem; color: var(--muted); margin-top: 4px; }
+
+  /* Forms & Controls */
+  label { display: block; font-size: 0.78rem; color: var(--muted); margin-bottom: 4px; margin-top: 8px; }
+  input, select, textarea { width: 100%; padding: 9px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 0.88rem; }
+  button { border: none; border-radius: 8px; padding: 10px 14px; font-weight: bold; cursor: pointer; font-size: 0.85rem; transition: 0.2s; }
+  .btn-primary { background: var(--accent); color: #fff; width: 100%; margin-top: 12px; font-size: 0.92rem; }
+  .btn-chip { background: var(--card2); color: var(--text); padding: 6px 10px; font-size: 0.75rem; border: 1px solid var(--border); }
+  .btn-chip.active { background: var(--blue); color: #000; border-color: var(--blue); }
+  .btn-chip.active-green { background: var(--green); color: #000; border-color: var(--green); }
+  .btn-quick { background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.35); color: var(--blue); text-align: right; padding: 8px 10px; font-size: 0.78rem; width: 100%; margin-bottom: 6px; }
+  input[type=range] { padding: 0; accent-color: var(--accent); height: 6px; margin: 10px 0; }
+
+  /* Alerts */
+  .alert { padding: 9px 11px; border-radius: 9px; font-size: 0.78rem; margin-bottom: 8px; line-height: 1.45; }
+  .alert-warn { background: rgba(245, 158, 11, 0.13); border: 1px solid var(--yellow); color: #fde68a; }
+  .alert-danger { background: rgba(239, 68, 68, 0.15); border: 1px solid var(--red); color: #fecaca; }
+  .alert-info { background: rgba(56, 189, 248, 0.12); border: 1px solid var(--blue); color: #bae6fd; }
+  .alert-green { background: rgba(16, 185, 129, 0.12); border: 1px solid var(--green); color: #a7f3d0; }
+
+  /* Navigation */
+  .nav { position: fixed; bottom: 0; left: 0; right: 0; background: var(--card); border-top: 1px solid var(--border); display: flex; justify-content: space-around; padding: 6px 0; z-index: 30; }
+  .nav button { background: none; color: var(--muted); flex: 1; font-size: 0.72rem; padding: 5px 2px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  .nav button.active { color: var(--accent); }
+  .tab { display: none; }
+  .tab.active { display: block; }
+
+  /* Lists, Day Pills & Charts */
+  .log-item { display: flex; justify-content: space-between; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--border); font-size: 0.82rem; }
+  .log-item:last-child { border-bottom: none; }
+  .del-btn { background: rgba(239,68,68,0.15); color: var(--red); padding: 4px 8px; font-size: 0.72rem; }
+  .comp-row { display: flex; justify-content: space-between; align-items: center; padding: 8px; border-radius: 8px; background: var(--bg); margin-bottom: 6px; border: 1px solid var(--border); font-size: 0.8rem; }
+  .comp-row.best { border-color: var(--green); background: rgba(16, 185, 129, 0.08); }
+  .badge-best { background: var(--green); color: #000; font-size: 0.65rem; padding: 2px 6px; border-radius: 6px; font-weight: bold; }
+  .timeline { display: flex; gap: 2px; margin-top: 8px; height: 18px; border-radius: 4px; overflow: hidden; }
+  .tl-slot { flex: 1; font-size: 0.55rem; display: flex; align-items: center; justify-content: center; color: #000; font-weight: bold; }
+  .bar-chart { display: flex; align-items: flex-end; gap: 6px; height: 110px; padding-top: 18px; margin-top: 8px; border-bottom: 1px solid var(--border); }
+  .bc-col { flex: 1; display: flex; flex-direction: column; align-items: center; height: 100%; justify-content: flex-end; }
+  .bc-bar { width: 100%; border-radius: 4px 4px 0 0; min-height: 4px; transition: height 0.3s; }
+  .bc-lbl { font-size: 0.62rem; color: var(--muted); margin-top: 4px; }
+  .bc-val { font-size: 0.6rem; color: var(--text); margin-bottom: 2px; }
+  .days-pills { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 6px; }
+  .day-pill { flex: 1; min-width: 40px; text-align: center; padding: 6px 2px; border-radius: 7px; font-size: 0.72rem; background: var(--bg); border: 1px solid var(--border); color: var(--muted); cursor: pointer; }
+  .day-pill.sel-hol { background: rgba(56, 189, 248, 0.2); border-color: var(--blue); color: var(--blue); font-weight: bold; }
+  .day-pill.sel-vil { background: rgba(16, 185, 129, 0.2); border-color: var(--green); color: var(--green); font-weight: bold; }
+
+  /* Live Interactive Session Card */
+  .live-session-card { background: linear-gradient(135deg, #131c2e 0%, #1e293b 100%); border: 1.5px solid var(--accent); border-radius: 14px; padding: 14px; margin-bottom: 12px; box-shadow: 0 6px 20px rgba(249, 115, 22, 0.15); }
+  .live-running { border-color: var(--green); box-shadow: 0 6px 20px rgba(16, 185, 129, 0.18); }
+  .live-timer-display { font-family: monospace; font-size: 1.45rem; font-weight: bold; color: var(--green); text-align: center; margin: 8px 0; letter-spacing: 1px; }
+  .cutoff-prompt-box { background: rgba(239, 68, 68, 0.14); border: 1.5px solid var(--red); border-radius: 12px; padding: 12px; margin-top: 10px; animation: pulseBorder 1.8s infinite; }
+  @keyframes pulseBorder { 0%, 100% { border-color: var(--red); } 50% { border-color: var(--yellow); } }
+
+
+  .sync-pill { font-size: 0.68rem; padding: 3px 8px; border-radius: 12px; background: var(--card2); color: var(--muted); border: 1px solid var(--border); cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+  .sync-ok { color: var(--green); border-color: rgba(16,185,129,0.4); }
+  .sync-busy { color: var(--yellow); border-color: rgba(245,158,11,0.4); }
+  .sync-err { color: var(--red); border-color: rgba(239,68,68,0.4); }
+
+</style>
+</head>
+<body>
+
+<!-- =====================================================================
+     [SECTION 2: HEADER & DUAL-LOCATION BAR]
+     ===================================================================== -->
+<header>
+  <div class="header-top">
+    <h1>🔥 متتبع التدفئة V8</h1>
+    <div style="display:flex; gap:5px; align-items:center;">
+      <span class="sync-pill" id="cloudSyncBadge" onclick="syncPullFromGist(true)" title="اضغط للمزامنة الآن">☁️ محلي</span>
+      <span class="weather-pill" id="headerWeather">الطقس...</span>
+    </div>
+  </div>
+  <div class="loc-bar">
+    <button id="btnLocTartus" class="loc-btn active-tartus" onclick="setLocation('tartus')">🏠 منزل طرطوس</button>
+    <button id="btnLocVillage" class="loc-btn" onclick="setLocation('village')">🌿 قرية رأس الكتان</button>
+  </div>
+</header>
+
+<div class="container">
+
+  <!-- تنبيهات ذكية علوية -->
+  <div id="globalAlertsContainer"></div>
+
+  <!-- =====================================================================
+       [SECTION 3: TAB 1 - HOME, POWER STATUS, GAUGES & QUICK LOG]
+       ===================================================================== -->
+  <div id="tab-log" class="tab active">
+
+    <!-- مؤشر حالة الكهرباء الآن (مرتبط بجدول التقنين) -->
+    <div id="livePowerBanner" class="power-banner power-on">
+      <span id="livePowerStatusText">⚡ جاري حساب حالة التقنين...</span>
+      <strong id="livePowerCountdown">--:--</strong>
+    </div>
+
+    
+    <!-- بطاقة التشغيل التفاعلي الحي (Live Interactive Session Controller) -->
+    <div id="liveSessionCard" class="live-session-card">
+      <div class="card-title" style="margin-bottom:6px;">
+        <span id="liveSessionTitle" style="color:var(--accent);">🎛️ التشغيل التفاعلي الحي</span>
+        <span id="liveSessionBadge" style="font-size:0.7rem; background:var(--card2); padding:2px 8px; border-radius:8px; color:var(--muted);">متوقف</span>
+      </div>
+
+      <!-- حالة الخمول (لا يوجد جهاز يعمل الآن) -->
+      <div id="liveIdleView">
+        <div style="display:flex; gap:6px; align-items:center; margin-bottom:8px;">
+          <select id="liveQuickDeviceSelect" style="flex:2; padding:8px; font-size:0.82rem;"></select>
+          <button type="button" onclick="startLiveSession()" style="flex:1; background:var(--green); color:#000; padding:9px 10px; font-size:0.84rem; white-space:nowrap;">▶️ تشغيل الآن</button>
+        </div>
+        <div id="liveIdleHint" style="font-size:0.72rem; color:var(--muted);"></div>
+      </div>
+
+      <!-- حالة التشغيل النشط -->
+      <div id="liveActiveView" style="display:none;">
+        <div style="text-align:center; font-size:0.84rem; color:var(--blue); font-weight:bold;" id="liveActiveDevName">--</div>
+        <div class="live-timer-display" id="liveElapsedClock">00:00:00</div>
+        <div class="grid-2" style="margin-bottom:8px;">
+          <div class="stat-box" style="padding:6px;">
+            <div class="stat-val" id="liveRunningCost" style="font-size:0.9rem; color:var(--green);">0.00 ل.س</div>
+            <div class="stat-lbl">الكلفة المتراكمة الآن</div>
+          </div>
+          <div class="stat-box" style="padding:6px;">
+            <div class="stat-val" id="liveAutoStopTarget" style="font-size:0.9rem; color:var(--yellow);">--:--</div>
+            <div class="stat-lbl">موعد القطع المجدول</div>
+          </div>
+        </div>
+
+        <!-- صندوق سؤال انتهاء الكهرباء التلقائي -->
+        <div id="cutoffPromptBox" class="cutoff-prompt-box" style="display:none;">
+          <div style="font-size:0.82rem; font-weight:bold; color:#fecaca; margin-bottom:8px;" id="cutoffPromptText">
+            ⚡ انتهى وقت وصل الكهرباء المجدول! هل انقطعت الكهرباء بالفعل؟
+          </div>
+          <div style="display:flex; flex-direction:column; gap:6px;">
+            <button type="button" onclick="confirmCutoffAndSwitchToGas('gas_low')" style="background:var(--accent); color:#fff; font-size:0.8rem; padding:8px;">
+              🔥 نعم انقطعت ⇐ احفظ الكهرباء وشغّل الغاز (ضعيف)
+            </button>
+            <div class="grid-2">
+              <button type="button" onclick="confirmCutoffAndStop()" style="background:var(--card2); color:var(--text); border:1px solid var(--border); font-size:0.76rem; padding:7px;">
+                ⏹️ نعم انقطعت ⇐ إيقاف التدفئة
+              </button>
+              <button type="button" onclick="snoozeCutoffPrompt(15)" style="background:rgba(16,185,129,0.2); color:var(--green); border:1px solid var(--green); font-size:0.76rem; padding:7px;">
+                ⚡ لا، ما زالت واصلة (+15 د)
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-2" id="liveControlButtons" style="margin-top:6px;">
+          <button type="button" onclick="stopAndSaveLiveSession()" style="background:var(--red); color:#fff; font-size:0.8rem; padding:8px;">⏹️ إيقاف وحفظ الجلسة</button>
+          <button type="button" onclick="switchLiveDeviceMidSession()" style="background:var(--card2); color:var(--blue); border:1px solid var(--blue); font-size:0.8rem; padding:8px;">🔄 حفظ وتبديل الجهاز</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- بطاقة التاريخ والوقت الحي والمتبقي الفعال من اليوم -->
+    <div class="card" style="border-color: rgba(56, 189, 248, 0.35);">
+      <div class="card-title" style="margin-bottom:6px;">
+        <span id="liveDateStr">📅 --</span>
+        <span id="liveClockStr" style="color:var(--accent); font-family:monospace; font-size:0.95rem;">--:--</span>
+      </div>
+      <div class="grid-3">
+        <div class="stat-box">
+          <div class="stat-val" id="remEffectiveTime" style="color:var(--blue);">-- س</div>
+          <div class="stat-lbl">متبقي فعّال لليوم</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-val" id="remEstUsage" style="color:var(--yellow);">--</div>
+          <div class="stat-lbl">توقع الاستهلاك المتبقي</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-val" id="remEstCost" style="color:var(--accent);">-- ل.س</div>
+          <div class="stat-lbl">كلفة متبقية لليوم</div>
+        </div>
+      </div>
+      <div id="remDayNote" style="font-size:0.72rem; color:var(--muted); margin-top:6px;"></div>
+    </div>
+
+    <!-- العدادات الدائرية الحية (الشريحة المدعومة + جرة الغاز) -->
+    <div class="gauge-grid">
+      <div class="gauge-card">
+        <div class="gauge-title">⚡ الشريحة المدعومة (300 ك.و)</div>
+        <svg class="gauge-svg" viewBox="0 0 100 100">
+          <circle class="gauge-bg" cx="50" cy="50" r="40"></circle>
+          <circle class="gauge-fg" id="gaugeElecRing" cx="50" cy="50" r="40" stroke="var(--blue)" stroke-dasharray="251.2" stroke-dashoffset="251.2"></circle>
+        </svg>
+        <div class="gauge-center">
+          <span class="gauge-num" id="gaugeElecVal">0</span>
+          <span class="gauge-sub">من 300 ك.و</span>
+        </div>
+        <div class="gauge-foot" id="gaugeElecFoot">المدفأة وحدها: 0 ك.و</div>
+      </div>
+
+      <div class="gauge-card">
+        <div class="gauge-title">🔥 مخزون جرة الغاز</div>
+        <svg class="gauge-svg" viewBox="0 0 100 100">
+          <circle class="gauge-bg" cx="50" cy="50" r="40"></circle>
+          <circle class="gauge-fg" id="gaugeGasRing" cx="50" cy="50" r="40" stroke="var(--green)" stroke-dasharray="251.2" stroke-dashoffset="0"></circle>
+        </svg>
+        <div class="gauge-center">
+          <span class="gauge-num" id="gaugeGasVal">100%</span>
+          <span class="gauge-sub" id="gaugeGasKg">10.0 كغ</span>
+        </div>
+        <div class="gauge-foot" id="gaugeGasFoot">يكفي ~0 يوم</div>
+      </div>
+    </div>
+
+    <!-- أزرار التسجيل السريع المتعلمة من المعالج الذكي -->
+    <div class="card">
+      <div class="card-title">⚡ تسجيل سريع (مُتعلَّم من عاداتك)</div>
+      <div id="quickButtonsContainer"></div>
+    </div>
+
+    <!-- نموذج التسجيل المبسط -->
+    <div class="card">
+      <div class="card-title">
+        <span>📝 تسجيل جلسة تدفئة (<span id="formLocLabel">طرطوس</span>)</span>
+        <div style="display:flex; gap:4px;">
+          <button type="button" class="btn-chip" id="btnToggleDayHol" onclick="toggleDateHoliday()">عطلة</button>
+          <button type="button" class="btn-chip" id="btnToggleDayVil" onclick="toggleDateVillage()">بالقرية</button>
+        </div>
+      </div>
+
+      <label>تاريخ الجلسة (للتدارك في اليوم التالي)</label>
+      <div class="grid-3" style="margin-bottom:6px;">
+        <button type="button" class="btn-chip active" id="btnToday" onclick="setDateOffset(0)">اليوم</button>
+        <button type="button" class="btn-chip" id="btnYesterday" onclick="setDateOffset(-1)">أمس</button>
+        <input type="date" id="logDate" onchange="onDateChange()" style="padding:5px; font-size:0.78rem;">
+      </div>
+
+      <label>الجهاز ووضع التشغيل (<span id="deviceContextHint" style="color:var(--blue);">أجهزة طرطوس</span>)</label>
+      <select id="logHeater" onchange="updateSliderPreview()"></select>
+
+      <label style="display:flex; justify-content:space-between; margin-top:12px;">
+        <span>مدة التشغيل: <strong id="durLabel" style="color:var(--accent);">ساعة و 30 دقيقة (90 د)</strong></span>
+        <span id="liveCostPreview" style="color:var(--green); font-weight:bold;">0.00 ل.س</span>
+      </label>
+      <input type="range" id="durSlider" min="15" max="720" step="15" value="90" oninput="updateSliderPreview()">
+      <div class="grid-3" style="margin-top:2px;">
+        <button type="button" class="btn-chip" onclick="setDuration(30)">30 دقيقة</button>
+        <button type="button" class="btn-chip" onclick="setDuration(120)">ساعتان</button>
+        <button type="button" class="btn-chip" onclick="setDuration(240)">4 ساعات</button>
+      </div>
+
+      <div id="tierNotePreview" style="font-size:0.72rem; color:var(--muted); margin-top:6px;"></div>
+      <div id="humidityAlert" class="alert alert-warn" style="display:none; margin-top:8px;"></div>
+
+      <button class="btn-primary" onclick="saveLog()">💾 حفظ الجلسة وتحديث المعالج الذكي</button>
+    </div>
+
+    <!-- آخر السجلات -->
+    <div class="card">
+      <div class="card-title">📋 سجل الجلسات الأخيرة</div>
+      <div id="recentLogsList"></div>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       [SECTION 4: TAB 2 - SMART COMPARISON & FORECASTS]
+       ===================================================================== -->
+  <div id="tab-forecast" class="tab">
+
+    <!-- أيهما أقل تكلفة الآن؟ -->
+    <div class="card">
+      <div class="card-title">
+        <span>⚖️ أيهما أقل تكلفة الآن؟ (ليرة جديدة/ساعة)</span>
+        <span id="currentTierBadge" style="background:var(--blue); color:#000; padding:2px 7px; border-radius:6px; font-size:0.7rem;">شريحة 1</span>
+      </div>
+      <div id="costComparisonBox"></div>
+      <div id="smartAdviceBox" class="alert alert-info" style="margin-top:8px;"></div>
+    </div>
+
+    <!-- التنبؤ الشهري ودورة الشهرين -->
+    <div class="card">
+      <div class="card-title">📆 التنبؤ الشهري ودورة العداد (60 يوماً)</div>
+      <div class="grid-3">
+        <div class="stat-box">
+          <div class="stat-val" id="fcMonthCost" style="color:var(--accent);">--</div>
+          <div class="stat-lbl">توقع مصروف الشهر</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-val" id="fcMonthGas" style="color:var(--green);">--</div>
+          <div class="stat-lbl">جرات غاز/شهر</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-val" id="fcCycleKwh" style="color:var(--blue);">--</div>
+          <div class="stat-lbl">ك.و.س بنهاية الدورة</div>
+        </div>
+      </div>
+      <div id="cycleDeadlineNote" style="font-size:0.74rem; color:var(--muted); margin-top:8px;"></div>
+    </div>
+
+    <!-- محاكي التقنين وجدول الأسبوع -->
+    <div class="card">
+      <div class="card-title">
+        <span>⚡ التقنين وجدول الأسبوع (<span id="fcLocName">طرطوس</span>)</span>
+        <span style="font-size:0.7rem; color:var(--muted);">اضغط على أي يوم لتبديل القرية/العطلة</span>
+      </div>
+      <div class="grid-3">
+        <div class="stat-box">
+          <div class="stat-val" id="fcTemp">--°</div>
+          <div class="stat-lbl">صغرى الليلة</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-val" id="fcPowerHours">-- س</div>
+          <div class="stat-lbl">وصل فعلي بالسهرة</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-val" id="fcTodayEst" style="color:var(--accent);">--</div>
+          <div class="stat-lbl">توقع اليوم الكامل</div>
+        </div>
+      </div>
+
+      <label style="margin-top:10px;">توزيع الكهرباء المتوقع خلال 24 ساعة (أخضر = وصل):</label>
+      <div class="timeline" id="rationingTimeline"></div>
+
+      <div style="margin-top:12px;">
+        <div style="font-size:0.78rem; color:var(--muted); margin-bottom:4px;">📅 التنبؤ للأيام الـ 7 القادمة (حسب الطقس والروتين المتعلم):</div>
+        <div id="weeklyForecastList"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       [SECTION 5: TAB 3 - FINANCIAL DASHBOARD & ANALYTICS]
+       ===================================================================== -->
+  <div id="tab-finance" class="tab">
+
+    <div class="card">
+      <div class="card-title">💰 لوحة الحسابات والتكلفة (الليرة الجديدة)</div>
+      <div class="grid-2" style="margin-bottom:8px;">
+        <div class="stat-box">
+          <div class="stat-val" id="finTartusCost" style="color:var(--blue);">0.0</div>
+          <div class="stat-lbl">إجمالي طرطوس (كهرباء + غاز)</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-val" id="finVillageCost" style="color:var(--green);">0.0</div>
+          <div class="stat-lbl">إجمالي القرية (مازوت)</div>
+        </div>
+      </div>
+      <div class="grid-3">
+        <div class="stat-box">
+          <div class="stat-val" id="finElecCost">0.0</div>
+          <div class="stat-lbl">كلفة الكهرباء</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-val" id="finGasCost">0.0</div>
+          <div class="stat-lbl">كلفة الغاز + ديلفري</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-val" id="finMazutLiters">0.0 ل</div>
+          <div class="stat-lbl">استهلاك المازوت</div>
+        </div>
+      </div>
+      <div id="cycleProjectionText" style="font-size:0.75rem; color:var(--muted); margin-top:10px;"></div>
+    </div>
+
+    <!-- رسم بياني للمصروف اليومي -->
+    <div class="card">
+      <div class="card-title">📊 تطور التكلفة اليومية (آخر 7 أيام)</div>
+      <div class="bar-chart" id="dailyCostChart"></div>
+    </div>
+
+    <!-- سجل أسطوانات الغاز والديلفري -->
+    <div class="card">
+      <div class="card-title">
+        <span>🛢️ سجل تبديل جرات الغاز</span>
+        <button class="btn-chip" style="color:var(--green);" onclick="refillGas()">+ جرة جديدة</button>
+      </div>
+      <div id="gasCylindersList" style="font-size:0.8rem; color:var(--muted);"></div>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       [SECTION 6: TAB 4 - SETTINGS, BACKUP/EXPORT & MANUAL DAYS]
+       ===================================================================== -->
+  <div id="tab-settings" class="tab">
+
+    
+    <!-- الربط السحابي (GitHub Secret Gist) وإشعارات تيليغرام -->
+    <div class="card" style="border-color: rgba(56, 189, 248, 0.5); background: linear-gradient(180deg, #131c2e 0%, #0f172a 100%);">
+      <div class="card-title" style="color:var(--blue);">
+        <span>☁️ المزامنة السحابية (GitHub Gist) وتيليغرام</span>
+        <span id="settingsSyncStatus" style="font-size:0.7rem; color:var(--muted);">غير مفعل</span>
+      </div>
+      <p style="font-size:0.74rem; color:var(--muted); margin-top:0; line-height:1.45;">
+        تُحفظ مفاتيحك محلياً في متصفح هذا الجهاز فقط ولا تُضمَّن في الكود. عند الربط، تتزامن الجلسات الحية والسجلات تلقائياً بين الهاتف والتابلت واللابتوب.
+      </p>
+
+      <label>GitHub Personal Access Token (بصلاحية gist فقط)</label>
+      <input type="password" id="cfgGithubToken" placeholder="ghp_xxxxxxxxxxxxxxxxxxxx" autocomplete="off">
+
+      <label>معرّف الـ Secret Gist (Gist ID)</label>
+      <input type="text" id="cfgGistId" placeholder="مثال: a1b2c3d4e5f6g7h8i9j0..." autocomplete="off">
+
+      <div class="grid-2" style="margin-top:8px;">
+        <button type="button" class="btn-chip" style="background:rgba(56,189,248,0.18); color:var(--blue); border-color:var(--blue);" onclick="saveCloudCredentialsAndSync('pull')">⬇️ حفظ وسحب من السحابة</button>
+        <button type="button" class="btn-chip" style="background:rgba(16,185,129,0.18); color:var(--green); border-color:var(--green);" onclick="saveCloudCredentialsAndSync('push')">⬆️ حفظ ورفع بياناتي الآن</button>
+      </div>
+
+      <hr style="border:0; border-top:1px solid var(--border); margin:12px 0;">
+
+      <label style="display:flex; align-items:center; gap:8px; color:var(--text); margin-top:0;">
+        <input type="checkbox" id="cfgTgEnabled" style="width:auto;" onchange="toggleTelegramFields()">
+        <strong>🔔 تفعيل إشعارات تيليغرام الذكية</strong>
+      </label>
+
+      <div id="tgConfigFields" style="margin-top:6px;">
+        <div class="grid-2">
+          <div>
+            <label>Telegram Bot Token</label>
+            <input type="password" id="cfgTgToken" placeholder="7123456:AAH..." autocomplete="off">
+          </div>
+          <div>
+            <label>Telegram Chat ID</label>
+            <input type="text" id="cfgTgChatId" placeholder="123456789" autocomplete="off">
+          </div>
+        </div>
+        <div class="grid-2" style="margin-top:8px;">
+          <button type="button" class="btn-chip" style="color:var(--green); border-color:var(--green);" onclick="saveTelegramConfig()">💾 حفظ إعدادات تيليغرام</button>
+          <button type="button" class="btn-chip" style="color:var(--yellow); border-color:var(--yellow);" onclick="testTelegramAlert()">📨 إرسال تنبيه تجريبي</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- النسخ الاحتياطي وتصدير واستيراد القيم (حل مشكلة حفظ ونقل البيانات) -->
+    <div class="card" style="border-color: rgba(16, 185, 129, 0.4);">
+      <div class="card-title" style="color:var(--green);">💾 تصدير واستيراد البيانات (نسخ احتياطي ونقل)</div>
+      <p style="font-size:0.75rem; color:var(--muted); margin-top:0;">
+        تُحفظ بياناتك تلقائياً في المتصفح. لتأمين نسخة احتياطية أو نقل سجلاتك إلى جهاز آخر (هاتف / تابلت / لابتوب) استخدم الأزرار التالية:
+      </p>
+      <div class="grid-2" style="margin-bottom:8px;">
+        <button type="button" class="btn-chip" style="background:rgba(16,185,129,0.18); color:var(--green); border-color:var(--green);" onclick="exportJSONFile()">📥 تنزيل ملف النسخة (JSON)</button>
+        <button type="button" class="btn-chip" style="background:rgba(56,189,248,0.18); color:var(--blue); border-color:var(--blue);" onclick="exportCSVFile()">📊 تصدير السجلات (Excel CSV)</button>
+      </div>
+      <div class="grid-2">
+        <button type="button" class="btn-chip" onclick="copyBackupText()">📋 نسخ كود النسخة للحافظة</button>
+        <label class="btn-chip" style="text-align:center; margin:0; cursor:pointer; color:var(--yellow); border-color:var(--yellow);">
+          📤 استعادة من ملف JSON
+          <input type="file" accept=".json" onchange="importJSONFile(event)" style="display:none;">
+        </label>
+      </div>
+      <div style="margin-top:8px;">
+        <button type="button" class="btn-chip" style="width:100%; font-size:0.72rem; color:var(--muted);" onclick="togglePasteBox()">📝 أو الصق كود النسخة الاحتياطية يدوياً</button>
+        <div id="pasteRestoreBox" style="display:none; margin-top:6px;">
+          <textarea id="restoreJsonInput" rows="3" placeholder="الصق نص النسخة الاحتياطية هنا..."></textarea>
+          <button type="button" class="btn-primary" style="margin-top:6px; padding:7px;" onclick="restoreFromText()">✅ استعادة البيانات الآن</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- أيام العطل وأيام القرية اليدوية -->
+    <div class="card">
+      <div class="card-title">📅 تحديد أيام العطل وأيام القرية يدوياً</div>
+      <label>أيام العطلة الأسبوعية الاعتيادية (اضغط للتحديد):</label>
+      <div class="days-pills" id="holidayDaysPicker"></div>
+
+      <label style="margin-top:10px;">أيام التواجد الاعتيادية في رأس الكتان (اضغط للتحديد):</label>
+      <div class="days-pills" id="villageDaysPicker"></div>
+
+      <label style="margin-top:10px;">أو أضف تاريخاً محدداً للقرية أو العطلة:</label>
+      <div class="grid-3">
+        <input type="date" id="manualCustomDate" style="padding:6px; font-size:0.78rem;">
+        <button type="button" class="btn-chip" style="color:var(--green);" onclick="addManualDate('village')">+ يوم قرية</button>
+        <button type="button" class="btn-chip" style="color:var(--blue);" onclick="addManualDate('holiday')">+ يوم عطلة</button>
+      </div>
+      <div id="manualDatesBadges" style="margin-top:8px; font-size:0.74rem; color:var(--muted);"></div>
+    </div>
+
+    <!-- معايرة الأجهزة والوقود -->
+    <div class="card">
+      <div class="card-title">🔥 تسعير الوقود ومعايرة الأجهزة (ليرة جديدة)</div>
+      <div class="grid-2">
+        <div>
+          <label>سعر جرة الغاز (ل.س)</label>
+          <input type="number" id="setGasPrice" step="1" value="1600">
+        </div>
+        <div>
+          <label>أجرة ديلفري الغاز (ل.س)</label>
+          <input type="number" id="setGasDelivery" step="1" value="400">
+        </div>
+        <div>
+          <label>وزن الغاز الصافي (كغ)</label>
+          <input type="number" id="setGasWeight" step="0.5" value="10">
+        </div>
+        <div>
+          <label>تنبيه قرب انتهاء الجرة (%)</label>
+          <input type="number" id="setGasAlertPct" step="5" value="20">
+        </div>
+        <div>
+          <label>نسبة استهلاك الغاز بالوضع الضعيف (%)</label>
+          <input type="number" id="setGasLowPct" step="5" value="50">
+        </div>
+        <div>
+          <label>سعر ليتر المازوت بالقرية (ل.س)</label>
+          <input type="number" id="setMazutPrice" step="1" value="150">
+        </div>
+        <div>
+          <label>طاسة المازوت (ليتر)</label>
+          <input type="number" id="setMazutTankLiters" step="0.5" value="5">
+        </div>
+        <div>
+          <label>مدة احتراق الطاسة (ساعة)</label>
+          <input type="number" id="setMazutTankHours" step="0.5" value="13">
+        </div>
+      </div>
+    </div>
+
+    <!-- دورة العداد والشريحتين -->
+    <div class="card">
+      <div class="card-title">⚡ دورة العداد (شهرين) والتعرفة الكهربائية</div>
+      <div class="grid-2">
+        <div>
+          <label>تاريخ آخر قراءة للعداد</label>
+          <input type="date" id="setCycleStartDate" value="2026-11-18">
+        </div>
+        <div>
+          <label>استهلاك المنزل الأساسي بالدورة (ك.و)</label>
+          <input type="number" id="setBaseKwh" step="1" value="0">
+        </div>
+        <div>
+          <label>سعر ك.و.س (شريحة 1: حتى 300)</label>
+          <input type="number" id="setTier1Price" step="0.1" value="6">
+        </div>
+        <div>
+          <label>سعر ك.و.س (شريحة 2: فوق 300)</label>
+          <input type="number" id="setTier2Price" step="0.1" value="15">
+        </div>
+      </div>
+      <label style="display:flex; align-items:center; gap:8px; color:var(--text); margin-top:10px;">
+        <input type="checkbox" id="setHasAC" style="width:auto;">
+        إظهار مكيف الإنفرتر في القائمة مستقبلاً
+      </label>
+    </div>
+
+    <!-- التقنين والساعات الفعالة -->
+    <div class="card">
+      <div class="card-title">🔌 جدول التقنين الكهربائي ونافذة التدفئة</div>
+      <div class="grid-2">
+        <div>
+          <label>ساعات وصل الكهرباء</label>
+          <input type="number" id="setOnHours" step="0.5" value="2">
+        </div>
+        <div>
+          <label>ساعات قطع الكهرباء</label>
+          <input type="number" id="setOffHours" step="0.5" value="4">
+        </div>
+        <div>
+          <label>أقرب وقت وصل اليوم</label>
+          <input type="time" id="setNextOnTime" value="18:00">
+        </div>
+        <div>
+          <label>بداية التدفئة الفعالة (مثال 14:00)</label>
+          <input type="time" id="setActiveStart" value="14:00">
+        </div>
+        <div>
+          <label>نهاية التدفئة الفعالة ليلاً</label>
+          <input type="time" id="setActiveEnd" value="23:30">
+        </div>
+      </div>
+      <button class="btn-primary" onclick="saveSettings()">💾 حفظ جميع الإعدادات</button>
+    </div>
+
+  </div>
+
+</div>
+
+<!-- =====================================================================
+     [SECTION 7: BOTTOM NAVIGATION]
+     ===================================================================== -->
+<nav class="nav">
+  <button class="active" onclick="switchTab('log', this)"><span>🔥</span>التسجيل</button>
+  <button onclick="switchTab('forecast', this)"><span>⚖️</span>المقارنة والتنبؤ</button>
+  <button onclick="switchTab('finance', this)"><span>💰</span>الحسابات</button>
+  <button onclick="switchTab('settings', this)"><span>⚙️</span>الإعدادات</button>
+</nav>
+
+<!-- =====================================================================
+     [SECTION 8: JAVASCRIPT - STATE, DEVICES & BACKUP ENGINE]
+     ===================================================================== -->
+<script>
+  const LOCATIONS = {
+    tartus:  { name: 'طرطوس', lat: 34.889, lon: 35.886 },
+    village: { name: 'رأس الكتان', lat: 34.930, lon: 35.930 }
+  };
+
+  const DAYS_AR = ['أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت'];
+
+  // استيراد تلقائي من V5 إذا كانت موجودة
+  const legacyData = JSON.parse(localStorage.getItem('heatSmartV7') || localStorage.getItem('heatSmartV6') || localStorage.getItem('heatSmartV5') || 'null');
+
+  let state = JSON.parse(localStorage.getItem('heatSmartV8')) || legacyData || {
+    currentLoc: 'tartus',
+    villageDates: {},
+    holidaysDates: {},
+    logs: [],
+    gasUsedGrams: 0,
+    gasHistory: [],
+    settings: {
+      hasAC: false,
+      cycleStartDate: '2026-11-18',
+      baseKwh: 0,
+      tier1Price: 6,
+      tier2Price: 15,
+      gasPrice: 1600,
+      gasDelivery: 400,
+      gasWeight: 10,
+      gasAlertPct: 20,
+      gasLowPct: 50,
+      mazutPrice: 150,
+      mazutTankLiters: 5,
+      mazutTankHours: 13,
+      activeStart: '14:00',
+      activeEnd: '23:30',
+      onHours: 2,
+      offHours: 4,
+      nextOnTime: '18:00',
+      holidayDays: [5],
+      villageDays: []
+    }
+  };
+  if (!state.settings.activeStart) state.settings.activeStart = '14:00';
+  if (state.activeSession === undefined) state.activeSession = null;
+
+  let weatherCache = { tartus: null, village: null };
+
+  function saveState(skipCloudPush = false) {
+    state.lastUpdatedMs = Date.now();
+    localStorage.setItem('heatSmartV8', JSON.stringify(state));
+    if (!skipCloudPush) {
+      scheduleCloudPush();
+    }
+  }
+
+  function getFormattedDate(offsetDays = 0) {
+    const d = new Date();
+    d.setDate(d.getDate() + offsetDays);
+    return d.toISOString().split('T')[0];
+  }
+
+  // وظائف التصدير والاستيراد وحفظ النسخ الاحتياطية
+  function exportJSONFile() {
+    const dataStr = JSON.stringify(state, null, 2);
+    const blob = new Blob([dataStr], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `heating-backup-${getFormattedDate(0)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function exportCSVFile() {
+    const heaters = getHeatersMap();
+    const rows = [['التاريخ', 'الموقع', 'الجهاز والوضع', 'المدة (دقيقة)', 'كهرباء (ك.و.س)', 'غاز (غرام)', 'مازوت (ليتر)', 'التكلفة (ل.س جديدة)']];
+    state.logs.forEach(l => {
+      rows.push([
+        l.date,
+        l.loc === 'village' ? 'رأس الكتان' : 'طرطوس',
+        `"${(heaters[l.heater]?.name || l.heater).replace(/"/g, '""')}"`,
+        l.mins,
+        (l.kwh || 0).toFixed(2),
+        Math.round(l.gasG || 0),
+        (l.mazutL || 0).toFixed(2),
+        (l.cost || 0).toFixed(2)
+      ]);
+    });
+    const csvContent = '\uFEFF' + rows.map(r => r.join(',')).join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `heating-logs-${getFormattedDate(0)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function copyBackupText() {
+    navigator.clipboard.writeText(JSON.stringify(state))
+      .then(() => alert('✅ تم نسخ كود النسخة الاحتياطية إلى الحافظة! يمكنك لصقه وحفظه في تيليغرام أو الملاحظات.'))
+      .catch(() => alert('⚠️ تعذر النسخ التلقائي؛ استخدم زر تنزيل ملف JSON.'));
+  }
+
+  function importJSONFile(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = function(e) {
+      applyRestoredJson(e.target.result);
+    };
+    reader.readAsText(file);
+  }
+
+  function togglePasteBox() {
+    const box = document.getElementById('pasteRestoreBox');
+    box.style.display = box.style.display === 'none' ? 'block' : 'none';
+  }
+
+  function restoreFromText() {
+    const txt = document.getElementById('restoreJsonInput').value.trim();
+    if (txt) applyRestoredJson(txt);
+  }
+
+  function applyRestoredJson(jsonStr) {
+    try {
+      const parsed = JSON.parse(jsonStr);
+      if (!parsed || !parsed.settings || !Array.isArray(parsed.logs)) {
+        throw new Error('تنسيق غير صالح');
+      }
+      state = parsed;
+      saveState();
+      loadSettingsUI();
+      updateLocationUI();
+      populateHeaterDropdown();
+      renderAll();
+      alert('✅ تم استعادة جميع السجلات والإعدادات بنجاح!');
+    } catch (err) {
+      alert('❌ الملف أو النص غير صالح للاستعادة.');
+    }
+  }
+
+  function getHeatersMap() {
+    const lowRatio = (parseFloat(state.settings.gasLowPct) || 50) / 100;
+    const mazutLitersPerHour = (parseFloat(state.settings.mazutTankLiters) || 5) / (parseFloat(state.settings.mazutTankHours) || 13);
+
+    const map = {
+      elec_750:        { name: 'كهربائية: شمعة واحدة (750W)', kw: 0.75, gasG: 0, mazutL: 0, loc: 'tartus' },
+      elec_1500:       { name: 'كهربائية: شمعتان (1500W)', kw: 1.50, gasG: 0, mazutL: 0, loc: 'tartus' },
+      elec_2250:       { name: 'كهربائية: 3 شمعات (2250W)', kw: 2.25, gasG: 0, mazutL: 0, loc: 'tartus' },
+      elec_2000:       { name: 'كهربائية: تيربو فقط (2000W)', kw: 2.00, gasG: 0, mazutL: 0, loc: 'tartus' },
+      elec_2750_turbo: { name: 'كهربائية: تيربو + شمعة (2750W)', kw: 2.75, gasG: 0, mazutL: 0, loc: 'tartus' },
+      elec_3500_turbo: { name: 'كهربائية: تيربو + شمعتين (3500W)', kw: 3.50, gasG: 0, mazutL: 0, loc: 'tartus' },
+
+      gas_high:        { name: 'مشتركة (غاز قوي 270غ/س)', kw: 0, gasG: 270, mazutL: 0, loc: 'tartus' },
+      gas_low:         { name: `مشتركة (غاز ضعيف ${Math.round(270*lowRatio)}غ/س)`, kw: 0, gasG: 270 * lowRatio, mazutL: 0, loc: 'tartus' },
+      shared_e400:     { name: 'مشتركة (كهرباء شمعة 400W)', kw: 0.40, gasG: 0, mazutL: 0, loc: 'tartus' },
+      shared_e800:     { name: 'مشتركة (كهرباء شمعتين 800W)', kw: 0.80, gasG: 0, mazutL: 0, loc: 'tartus' },
+      hybrid_hi_400:   { name: 'مشتركة هجين: غاز قوي + 400W', kw: 0.40, gasG: 270, mazutL: 0, loc: 'tartus' },
+      hybrid_hi_800:   { name: 'مشتركة هجين: غاز قوي + 800W', kw: 0.80, gasG: 270, mazutL: 0, loc: 'tartus' },
+      hybrid_lo_400:   { name: 'مشتركة هجين: غاز ضعيف + 400W', kw: 0.40, gasG: 270 * lowRatio, mazutL: 0, loc: 'tartus' },
+
+      mazut_std:       { name: `مدفأة مازوت (عيار اعتيادي ${mazutLitersPerHour.toFixed(2)} ل/س)`, kw: 0, gasG: 0, mazutL: mazutLitersPerHour, loc: 'village' },
+      mazut_high:      { name: `مدفأة مازوت (عيار مرتفع ${(mazutLitersPerHour*1.3).toFixed(2)} ل/س)`, kw: 0, gasG: 0, mazutL: mazutLitersPerHour * 1.3, loc: 'village' },
+      mazut_low:       { name: `مدفأة مازوت (تقصير/تهدئة ${(mazutLitersPerHour*0.7).toFixed(2)} ل/س)`, kw: 0, gasG: 0, mazutL: mazutLitersPerHour * 0.7, loc: 'village' }
+    };
+
+    if (state.settings.hasAC) {
+      map.ac_2a = { name: 'مكيف إنفرتر (2A ~440W)', kw: 0.44, gasG: 0, mazutL: 0, loc: 'tartus' };
+      map.ac_3a = { name: 'مكيف إنفرتر (3A ~660W)', kw: 0.66, gasG: 0, mazutL: 0, loc: 'tartus' };
+    }
+    return map;
+  }
+
+  /* =====================================================================
+     [SECTION 9: JAVASCRIPT - ADVANCED RATIONING & SMART LEARNING ENGINE]
+     ===================================================================== */
+  function isHolidayDate(dateStr) {
+    if (state.holidaysDates[dateStr] !== undefined) return state.holidaysDates[dateStr];
+    return (state.settings.holidayDays || []).includes(new Date(dateStr).getDay());
+  }
+
+  function isVillageDate(dateStr) {
+    if (state.villageDates[dateStr] !== undefined) return state.villageDates[dateStr];
+    return (state.settings.villageDays || []).includes(new Date(dateStr).getDay());
+  }
+
+  // محرك التقنين الذكي: يحسب الحالة اللحظية + ساعات الوصل الفعلية ضمن نافذة التدفئة الفعالة فقط
+  function getRationingSchedule() {
+    const onH = parseFloat(state.settings.onHours) || 2;
+    const offH = parseFloat(state.settings.offHours) || 4;
+    const cycleMins = (onH + offH) * 60;
+    const onMins = onH * 60;
+
+    const [refH, refM] = (state.settings.nextOnTime || '18:00').split(':').map(Number);
+    const refMins = refH * 60 + refM;
+
+    const [actStartH, actStartM] = (state.settings.activeStart || '14:00').split(':').map(Number);
+    const [actEndH, actEndM] = (state.settings.activeEnd || '23:30').split(':').map(Number);
+    const actStartMins = actStartH * 60 + actStartM;
+    const actEndMins = actEndH * 60 + actEndM;
+
+    const now = new Date();
+    const nowMins = now.getHours() * 60 + now.getMinutes();
+
+    // الحالة اللحظية الآن
+    let diffNow = (nowMins - refMins) % cycleMins;
+    if (diffNow < 0) diffNow += cycleMins;
+    const isPowerOnNow = diffNow < onMins;
+    const minsUntilChange = isPowerOnNow ? (onMins - diffNow) : (cycleMins - diffNow);
+
+    // حساب الساعات والوصل الفعلي ضمن نافذة التدفئة الفعالة
+    const slots = [];
+    let totalOn24 = 0;
+    let effectiveOnMins = 0;
+    let effectiveTotalMins = Math.max(60, actEndMins - actStartMins);
+    let remEffectiveTotalMins = 0;
+    let remEffectiveOnMins = 0;
+
+    for (let m = 0; m < 1440; m += 15) {
+      let diff = (m - refMins) % cycleMins;
+      if (diff < 0) diff += cycleMins;
+      const isOn = diff < onMins;
+      if (isOn) totalOn24 += 0.25;
+
+      if (m >= actStartMins && m < actEndMins) {
+        if (isOn) effectiveOnMins += 15;
+        if (m >= nowMins) {
+          remEffectiveTotalMins += 15;
+          if (isOn) remEffectiveOnMins += 15;
+        }
+      }
+    }
+
+    for (let h = 0; h < 24; h++) {
+      const midMins = h * 60 + 30;
+      let diff = (midMins - refMins) % cycleMins;
+      if (diff < 0) diff += cycleMins;
+      slots.push({ hour: h, isOn: diff < onMins });
+    }
+
+    const effectiveElecRatio = effectiveTotalMins > 0 ? (effectiveOnMins / effectiveTotalMins) : (totalOn24 / 24);
+    const remElecRatio = remEffectiveTotalMins > 0 ? (remEffectiveOnMins / remEffectiveTotalMins) : effectiveElecRatio;
+
+    return {
+      slots,
+      totalOn24,
+      isPowerOnNow,
+      minsUntilChange,
+      effectiveOnHours: effectiveOnMins / 60,
+      effectiveElecRatio,
+      remEffectiveTotalMins,
+      remEffectiveOnMins,
+      remElecRatio
+    };
+  }
+
+  function getLearnedProfile(dayOfWeek, loc = 'tartus') {
+    const locLogs = state.logs.filter(l => (l.loc || 'tartus') === loc);
+    const sameDayLogs = locLogs.filter(l => new Date(l.date).getDay() === dayOfWeek);
+    const sourceLogs = sameDayLogs.length >= 2 ? sameDayLogs : locLogs;
+
+    if (sourceLogs.length === 0) {
+      return loc === 'village'
+        ? { avgMins: 300, confidence: 'ابتدائي' }
+        : { avgMins: 180, confidence: 'ابتدائي' };
+    }
+
+    const uniqueDates = new Set(sourceLogs.map(l => l.date)).size || 1;
+    const avgMins = sourceLogs.reduce((s, l) => s + l.mins, 0) / uniqueDates;
+    return {
+      avgMins,
+      confidence: sameDayLogs.length >= 2 ? `متعلَّم (${uniqueDates} أسابيع)` : 'متوسط عام'
+    };
+  }
+
+  function updateLiveClockAndRemaining() {
+    const now = new Date();
+    document.getElementById('liveDateStr').textContent = '📅 ' + now.toLocaleDateString('ar-SY', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+    document.getElementById('liveClockStr').textContent = now.toLocaleTimeString('ar-SY', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+    const todayStr = getFormattedDate(0);
+    const loc = state.currentLoc;
+    const rat = getRationingSchedule();
+
+    // تحديث شريط حالة الكهرباء الآن
+    const banner = document.getElementById('livePowerBanner');
+    const statusTxt = document.getElementById('livePowerStatusText');
+    const cdTxt = document.getElementById('livePowerCountdown');
+    const hrsLeft = Math.floor(rat.minsUntilChange / 60);
+    const minsLeft = Math.round(rat.minsUntilChange % 60);
+    const timeStr = hrsLeft > 0 ? `${hrsLeft} س و ${minsLeft} د` : `${minsLeft} دقيقة`;
+
+    if (loc === 'village') {
+      banner.className = 'power-banner power-on';
+      statusTxt.innerHTML = '🌿 <b>وضع القرية (رأس الكتان):</b> التدفئة تعتمد على مدفأة المازوت';
+      cdTxt.textContent = 'مستقل';
+    } else if (rat.isPowerOnNow) {
+      banner.className = 'power-banner power-on';
+      statusTxt.innerHTML = '⚡ <b>الكهرباء واصلة الآن:</b> فرصة تشغيل الشمعات الاقتصادية';
+      cdTxt.textContent = `متبقي ${timeStr}`;
+    } else {
+      banner.className = 'power-banner power-off';
+      statusTxt.innerHTML = '🔌 <b>الكهرباء مقطوعة حالياً:</b> الاعتماد على الغاز';
+      cdTxt.textContent = `تصل بعد ${timeStr}`;
+    }
+
+    // حساب المتبقي الفعال من اليوم بدقة
+    const [startH, startM] = (state.settings.activeStart || '14:00').split(':').map(Number);
+    const [endH, endM] = (state.settings.activeEnd || '23:30').split(':').map(Number);
+    const startMins = startH * 60 + startM;
+    const endMins = endH * 60 + endM;
+    const totalDaySpan = Math.max(60, endMins - startMins);
+    const remRatio = Math.min(1, rat.remEffectiveTotalMins / totalDaySpan);
+
+    const profile = getLearnedProfile(now.getDay(), loc);
+    const w = weatherCache[loc];
+    const minT = w?.daily?.temperature_2m_min?.[0] || 12;
+    const weatherFactor = Math.max(0.75, 1 + ((15 - minT) * 0.05));
+
+    const todayLogs = state.logs.filter(l => l.date === todayStr && (l.loc || 'tartus') === loc);
+    const loggedMins = todayLogs.reduce((s, l) => s + l.mins, 0);
+
+    const expectedTotalMins = Math.round(profile.avgMins * weatherFactor);
+    const remRunMins = Math.max(0, Math.round((expectedTotalMins * remRatio) - (loggedMins * 0.25)));
+
+    document.getElementById('remEffectiveTime').textContent = `${(rat.remEffectiveTotalMins / 60).toFixed(1)} س`;
+
+    if (loc === 'village') {
+      const uMazut = calcUsage('mazut_std', remRunMins);
+      document.getElementById('remEstUsage').textContent = `${uMazut.mazutL.toFixed(2)} ل مازوت`;
+      document.getElementById('remEstCost').textContent = `${uMazut.cost.toFixed(1)} ل.س`;
+      document.getElementById('remDayNote').textContent = `🌿 القرية (${profile.confidence}): تشغيل متوقع لما تبقى ${(remRunMins/60).toFixed(1)} س.`;
+    } else {
+      // توزيع التشغيل المتبقي بناءً على ساعات الوصل الفعلية المتبقية في السهرة فقط
+      const remElecMins = Math.min(rat.remEffectiveOnMins, Math.round(remRunMins * Math.min(0.8, rat.remElecRatio * 1.3)));
+      const remGasMins = Math.max(0, remRunMins - remElecMins);
+
+      const uElec = calcUsage('elec_1500', remElecMins);
+      const uGas = calcUsage('gas_low', remGasMins);
+      document.getElementById('remEstUsage').textContent = `${uElec.kwh.toFixed(1)}ك.و + ${Math.round(uGas.gasG)}غ`;
+      document.getElementById('remEstCost').textContent = `${(uElec.cost + uGas.cost).toFixed(1)} ل.س`;
+      document.getElementById('remDayNote').textContent = `🧠 المعالج الذكي (${profile.confidence}): وصل متبقي بالسهرة ${(rat.remEffectiveOnMins/60).toFixed(1)} س ⇐ متوقع ⚡${remElecMins}د + 🔥${remGasMins}د.`;
+    }
+  }
+
+  /* =====================================================================
+     [SECTION 10: JAVASCRIPT - CALCULATIONS, GAUGES & ALERTS]
+     ===================================================================== */
+  function getHeaterElecKwhInCycle() {
+    const start = state.settings.cycleStartDate || '2026-11-18';
+    return state.logs
+      .filter(l => (l.loc || 'tartus') === 'tartus' && l.date >= start)
+      .reduce((s, l) => s + (l.kwh || 0), 0);
+  }
+
+  function getTotalCycleKwh() {
+    return (parseFloat(state.settings.baseKwh) || 0) + getHeaterElecKwhInCycle();
+  }
+
+  function getCurrentKwhRate() {
+    return getTotalCycleKwh() >= 300 ? parseFloat(state.settings.tier2Price) : parseFloat(state.settings.tier1Price);
+  }
+
+  function calcUsage(heaterKey, mins, forceRate = null) {
+    const heaters = getHeatersMap();
+    const h = heaters[heaterKey] || Object.values(heaters)[0];
+    const hrs = mins / 60;
+    const kwh = (h.kw || 0) * hrs;
+    const gasG = (h.gasG || 0) * hrs;
+    const mazutL = (h.mazutL || 0) * hrs;
+
+    let elecCost = 0;
+    if (kwh > 0) {
+      if (forceRate !== null) {
+        elecCost = kwh * forceRate;
+      } else {
+        const curKwh = getTotalCycleKwh();
+        const t1 = parseFloat(state.settings.tier1Price);
+        const t2 = parseFloat(state.settings.tier2Price);
+        if (curKwh >= 300) elecCost = kwh * t2;
+        else if (curKwh + kwh <= 300) elecCost = kwh * t1;
+        else {
+          const remT1 = 300 - curKwh;
+          elecCost = (remT1 * t1) + ((kwh - remT1) * t2);
+        }
+      }
+    }
+
+    const fullGasCost = (parseFloat(state.settings.gasPrice) || 0) + (parseFloat(state.settings.gasDelivery) || 0);
+    const gasCostPerGram = fullGasCost / ((parseFloat(state.settings.gasWeight) || 10) * 1000);
+    const gasCost = gasG * gasCostPerGram;
+
+    const mazutCost = mazutL * (parseFloat(state.settings.mazutPrice) || 150);
+
+    return {
+      kwh, gasG, mazutL,
+      elecCost: Number(elecCost.toFixed(2)),
+      gasCost: Number(gasCost.toFixed(2)),
+      mazutCost: Number(mazutCost.toFixed(2)),
+      cost: Number((elecCost + gasCost + mazutCost).toFixed(2))
+    };
+  }
+
+  function updateGaugesAndAlerts() {
+    const circumference = 251.2;
+    const heaterKwh = getHeaterElecKwhInCycle();
+    const totalKwh = getTotalCycleKwh();
+
+    const elecPct = Math.min(1, totalKwh / 300);
+    const elecRing = document.getElementById('gaugeElecRing');
+    elecRing.style.strokeDashoffset = circumference * (1 - elecPct);
+    elecRing.style.stroke = totalKwh >= 300 ? 'var(--red)' : (elecPct > 0.8 ? 'var(--yellow)' : 'var(--blue)');
+    document.getElementById('gaugeElecVal').textContent = totalKwh.toFixed(0);
+    document.getElementById('gaugeElecFoot').textContent = `المدفأة وحدها: ${heaterKwh.toFixed(1)} ك.و`;
+
+    const totalGasG = (parseFloat(state.settings.gasWeight) || 10) * 1000;
+    const remGasG = Math.max(0, totalGasG - state.gasUsedGrams);
+    const gasPct = remGasG / totalGasG;
+    const gasRing = document.getElementById('gaugeGasRing');
+    gasRing.style.strokeDashoffset = circumference * (1 - gasPct);
+    const alertPct = (parseFloat(state.settings.gasAlertPct) || 20) / 100;
+    gasRing.style.stroke = gasPct <= alertPct ? 'var(--red)' : (gasPct <= 0.4 ? 'var(--yellow)' : 'var(--green)');
+
+    const estGasDays = Math.floor(remGasG / 350);
+    document.getElementById('gaugeGasVal').textContent = `${Math.round(gasPct * 100)}%`;
+    document.getElementById('gaugeGasKg').textContent = `${(remGasG / 1000).toFixed(1)} كغ`;
+    document.getElementById('gaugeGasFoot').textContent = `يكفي ~${estGasDays} يوم`;
+
+    const alertsBox = document.getElementById('globalAlertsContainer');
+    let html = '';
+
+    if (heaterKwh >= 300) {
+      html += `<div class="alert alert-danger">🚨 <b>تنبيه الشريحة المدعومة:</b> المدفأة وحدها استهلكت <b>${heaterKwh.toFixed(1)} ك.و.س</b> وأنهت كامل الشريحة الأولى (300 ك.و.س) للدورة!</div>`;
+    } else if (totalKwh >= 300) {
+      html += `<div class="alert alert-warn">⚠️ <b>تجاوزت 300 ك.و.س:</b> إجمالي الدورة <b>${totalKwh.toFixed(1)} ك.و.س</b> (منها ${heaterKwh.toFixed(1)} للتدفئة). دخلت الشريحة الثانية (${state.settings.tier2Price} ل.س).</div>`;
+    } else if (heaterKwh >= 250) {
+      html += `<div class="alert alert-warn">⚡ <b>تنبيه مبكر:</b> المدفأة استهلكت <b>${heaterKwh.toFixed(1)} ك.و.س</b> واقتربت من إنهاء الشريحة المدعومة بمفردها.</div>`;
+    }
+
+    if (gasPct <= alertPct) {
+      const fullCost = (parseFloat(state.settings.gasPrice) || 1600) + (parseFloat(state.settings.gasDelivery) || 400);
+      html += `<div class="alert alert-danger">🛢️ <b>قرب انتهاء جرة الغاز:</b> المتبقي <b>${(remGasG/1000).toFixed(2)} كغ (${Math.round(gasPct*100)}%)</b> — يكفي ~<b>${estGasDays} يوم</b>. كلفة الجرة مع الديلفري: <b>${fullCost} ل.س</b>.</div>`;
+    }
+
+    alertsBox.innerHTML = html;
+  }
+
+  /* =====================================================================
+     [SECTION 11: JAVASCRIPT - UI RENDERING, COMPARISON & FORECASTS]
+     ===================================================================== */
+  function setLocation(loc) {
+    state.currentLoc = loc;
+    saveState();
+    updateLocationUI();
+    populateHeaterDropdown();
+    fetchWeather(loc);
+    renderAll();
+  }
+
+  function updateLocationUI() {
+    const isVillage = state.currentLoc === 'village';
+    document.getElementById('btnLocTartus').className = 'loc-btn ' + (!isVillage ? 'active-tartus' : '');
+    document.getElementById('btnLocVillage').className = 'loc-btn ' + (isVillage ? 'active-village' : '');
+    document.getElementById('formLocLabel').textContent = LOCATIONS[state.currentLoc].name;
+    document.getElementById('fcLocName').textContent = LOCATIONS[state.currentLoc].name;
+    document.getElementById('deviceContextHint').textContent = isVillage ? 'مدفأة المازوت بالقرية' : 'أجهزة منزل طرطوس';
+    updateWeatherHeader();
+  }
+
+  function populateHeaterDropdown() {
+    const sel = document.getElementById('logHeater');
+    const heaters = getHeatersMap();
+    const loc = state.currentLoc;
+    const prev = sel.value;
+
+    sel.innerHTML = Object.entries(heaters)
+      .filter(([_, h]) => h.loc === loc)
+      .map(([k, h]) => `<option value="${k}">${h.name}</option>`)
+      .join('');
+
+    if (prev && Array.from(sel.options).some(o => o.value === prev)) sel.value = prev;
+
+    const liveSel = document.getElementById('liveQuickDeviceSelect');
+    if (liveSel) {
+      const prevLive = liveSel.value;
+      liveSel.innerHTML = sel.innerHTML;
+      const rat = getRationingSchedule();
+      if (prevLive && Array.from(liveSel.options).some(o => o.value === prevLive)) {
+        liveSel.value = prevLive;
+      } else if (loc === 'tartus') {
+        liveSel.value = rat.isPowerOnNow ? 'elec_750' : 'gas_low';
+      }
+    }
+  }
+
+  function setDateOffset(offset) {
+    document.getElementById('logDate').value = getFormattedDate(offset);
+    document.getElementById('btnToday').classList.toggle('active', offset === 0);
+    document.getElementById('btnYesterday').classList.toggle('active', offset === -1);
+    onDateChange();
+  }
+
+  function onDateChange() {
+    const dStr = document.getElementById('logDate').value;
+    const hol = isHolidayDate(dStr);
+    const vil = isVillageDate(dStr);
+
+    const btnHol = document.getElementById('btnToggleDayHol');
+    btnHol.className = 'btn-chip ' + (hol ? 'active' : '');
+    btnHol.textContent = hol ? '🏖️ عطلة' : '💼 دوام';
+
+    const btnVil = document.getElementById('btnToggleDayVil');
+    btnVil.className = 'btn-chip ' + (vil ? 'active-green' : '');
+    btnVil.textContent = vil ? '🌿 بالقرية' : '🏠 بطرطوس';
+
+    renderQuickButtons();
+  }
+
+  function toggleDateHoliday() {
+    const dStr = document.getElementById('logDate').value;
+    state.holidaysDates[dStr] = !isHolidayDate(dStr);
+    saveState();
+    onDateChange();
+    renderForecast();
+  }
+
+  function toggleDateVillage() {
+    const dStr = document.getElementById('logDate').value;
+    const newState = !isVillageDate(dStr);
+    state.villageDates[dStr] = newState;
+    if (dStr === getFormattedDate(0)) {
+      setLocation(newState ? 'village' : 'tartus');
+    } else {
+      saveState();
+      onDateChange();
+      renderForecast();
+    }
+  }
+
+  function setDuration(mins) {
+    document.getElementById('durSlider').value = mins;
+    updateSliderPreview();
+  }
+
+  function updateSliderPreview() {
+    const mins = parseInt(document.getElementById('durSlider').value);
+    const heaterKey = document.getElementById('logHeater').value;
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    let txt = '';
+    if (h > 0) txt += `${h} ساعة `;
+    if (m > 0) txt += `${h > 0 ? 'و ' : ''}${m} دقيقة `;
+    txt += `(${mins} د)`;
+    document.getElementById('durLabel').textContent = txt;
+
+    const u = calcUsage(heaterKey, mins);
+    document.getElementById('liveCostPreview').textContent = `${u.cost.toFixed(2)} ل.س`;
+
+    const heaters = getHeatersMap();
+    const dev = heaters[heaterKey];
+    const tierNote = document.getElementById('tierNotePreview');
+    if (dev?.mazutL > 0) {
+      tierNote.textContent = `ℹ️ استهلاك المازوت المتوقع: ${u.mazutL.toFixed(2)} ليتر (بسعر ${state.settings.mazutPrice} ل.س/ليتر).`;
+    } else if (dev?.kw > 0) {
+      tierNote.textContent = `ℹ️ الكهرباء: ${u.kwh.toFixed(2)} ك.و.س بسعر ${getCurrentKwhRate()} ل.س (${getTotalCycleKwh() >= 300 ? 'شريحة 2' : 'شريحة 1'}).`;
+    } else {
+      tierNote.textContent = `ℹ️ الغاز: ${Math.round(u.gasG)} غرام (شامل سعر الجرة والديلفري).`;
+    }
+
+    const alertBox = document.getElementById('humidityAlert');
+    const w = weatherCache[state.currentLoc];
+    const hum = w?.current?.relative_humidity_2m || 72;
+    if (dev?.gasG > 0 && hum >= 78) {
+      alertBox.style.display = 'flex';
+      alertBox.innerHTML = `💧 الرطوبة في ${LOCATIONS[state.currentLoc].name} الآن <b>${hum}%</b>: اترك شِق تهوية 2 سم عند تشغيل الغاز.`;
+    } else {
+      alertBox.style.display = 'none';
+    }
+  }
+
+  function saveLog() {
+    const date = document.getElementById('logDate').value;
+    const heater = document.getElementById('logHeater').value;
+    const mins = parseInt(document.getElementById('durSlider').value);
+    const usage = calcUsage(heater, mins);
+    const now = new Date();
+
+    state.logs.unshift({
+      id: Date.now(),
+      loc: state.currentLoc,
+      date,
+      hour: now.getHours(),
+      heater,
+      mins,
+      ...usage
+    });
+    state.gasUsedGrams += usage.gasG;
+    saveState();
+    renderAll();
+    alert('✅ تم تسجيل الجلسة وحفظها في الذاكرة المحلية!');
+  }
+
+  function deleteLog(id) {
+    const idx = state.logs.findIndex(l => l.id === id);
+    if (idx > -1) {
+      state.gasUsedGrams = Math.max(0, state.gasUsedGrams - (state.logs[idx].gasG || 0));
+      state.logs.splice(idx, 1);
+      saveState();
+      renderAll();
+    }
+  }
+
+  function renderLogs() {
+    const list = document.getElementById('recentLogsList');
+    const heaters = getHeatersMap();
+    if (state.logs.length === 0) {
+      list.innerHTML = '<div style="color:var(--muted); font-size:0.8rem; text-align:center;">لا توجد جلسات مسجلة بعد.</div>';
+      return;
+    }
+    list.innerHTML = state.logs.slice(0, 10).map(l => {
+      const locBadge = (l.loc === 'village') ? '🌿 القرية' : '🏠 طرطوس';
+      const hName = heaters[l.heater]?.name || l.heater;
+      return `
+      <div class="log-item">
+        <div>
+          <strong>${hName}</strong> (${l.mins} د) <span style="font-size:0.68rem; color:var(--blue);">[${locBadge}]</span>
+          <div style="font-size:0.72rem; color:var(--muted);">${l.date} • <b style="color:var(--text);">${l.cost.toFixed(2)} ل.س</b></div>
+        </div>
+        <button class="del-btn" onclick="deleteLog(${l.id})">حذف</button>
+      </div>`;
+    }).join('');
+  }
+
+  function renderQuickButtons() {
+    const container = document.getElementById('quickButtonsContainer');
+    const loc = state.currentLoc;
+    const heaters = getHeatersMap();
+    const matchingLogs = state.logs.filter(l => (l.loc || 'tartus') === loc && heaters[l.heater]);
+
+    const freq = {};
+    matchingLogs.forEach(l => {
+      const key = `${l.heater}|${l.mins}`;
+      freq[key] = (freq[key] || 0) + 1;
+    });
+
+    let topPatterns = Object.entries(freq).sort((a,b) => b[1] - a[1]).slice(0, 2).map(e => e[0]);
+    if (topPatterns.length === 0) {
+      topPatterns = loc === 'village'
+        ? ['mazut_std|180', 'mazut_low|240']
+        : ['elec_1500|120', 'gas_low|180'];
+    }
+
+    container.innerHTML = topPatterns.map(p => {
+      const [heater, mins] = p.split('|');
+      const u = calcUsage(heater, parseInt(mins));
+      return `<button class="btn-quick" onclick="quickApply('${heater}',${mins})">
+        ⚡ <b>${heaters[heater].name}</b> لمدة ${mins} د — <b>${u.cost.toFixed(2)} ل.س</b>
+      </button>`;
+    }).join('');
+  }
+
+  function quickApply(heater, mins) {
+    document.getElementById('logHeater').value = heater;
+    setDuration(mins);
+    saveLog();
+  }
+
+  function renderComparison() {
+    const curKwh = getTotalCycleKwh();
+    const isTier2 = curKwh >= 300;
+    const badge = document.getElementById('currentTierBadge');
+    badge.textContent = isTier2 ? 'شريحة 2 (مرتفعة)' : `شريحة 1 (${curKwh.toFixed(0)}/300)`;
+    badge.style.background = isTier2 ? 'var(--red)' : 'var(--blue)';
+    badge.style.color = isTier2 ? '#fff' : '#000';
+
+    const heaters = getHeatersMap();
+    const rat = getRationingSchedule();
+    const keysToCompare = ['shared_e400', 'elec_750', 'shared_e800', 'elec_1500', 'elec_2000', 'gas_low', 'gas_high', 'mazut_std'];
+    if (state.settings.hasAC) keysToCompare.unshift('ac_2a');
+
+    const options = keysToCompare
+      .filter(k => heaters[k])
+      .map(k => ({ key: k, name: heaters[k].name, kw: heaters[k].kw, hrCost: calcUsage(k, 60).cost }))
+      .sort((a, b) => a.hrCost - b.hrCost);
+
+    document.getElementById('costComparisonBox').innerHTML = options.map((o, idx) => `
+      <div class="comp-row ${idx === 0 ? 'best' : ''}">
+        <div>
+          <strong>${o.name}</strong> ${idx === 0 ? '<span class="badge-best">الأوفر/ساعة</span>' : ''}
+        </div>
+        <div style="text-align:left;">
+          <strong style="color:${idx === 0 ? 'var(--green)' : 'var(--text)'}; font-size:0.9rem;">${o.hrCost.toFixed(2)} ل.س</strong>
+        </div>
+      </div>
+    `).join('');
+
+    const best = options[0];
+    const bestGas = options.find(o => o.kw === 0);
+    let advice = '';
+    if (!rat.isPowerOnNow && state.currentLoc === 'tartus') {
+      advice = `🔌 <b>الكهرباء مقطوعة حالياً:</b> الخيار المتاح الأوفر الآن هو <b>${bestGas.name}</b> (${bestGas.hrCost.toFixed(2)} ل.س/ساعة).`;
+    } else if (isTier2) {
+      advice = `🚨 <b>تجاوزت 300 ك.و.س:</b> تضاعفت تعرفة الكهرباء؛ الأوفر حالياً <b>${best.name}</b> (${best.hrCost.toFixed(2)} ل.س/ساعة).`;
+    } else {
+      advice = `⚡ <b>الكهرباء متوفرة وضمن الشريحة الأولى:</b> الأوفر حالياً <b>${best.name}</b> (${best.hrCost.toFixed(2)} ل.س/ساعة).`;
+    }
+    document.getElementById('smartAdviceBox').innerHTML = advice;
+  }
+
+  function renderForecast() {
+    renderComparison();
+    const rat = getRationingSchedule();
+    document.getElementById('rationingTimeline').innerHTML = rat.slots.map(s => `
+      <div class="tl-slot" style="background:${s.isOn ? 'var(--green)' : '#334155'};">${s.hour % 3 === 0 ? s.hour : ''}</div>
+    `).join('');
+    document.getElementById('fcPowerHours').textContent = `${rat.effectiveOnHours.toFixed(1)} س`;
+
+    const w = weatherCache[state.currentLoc];
+    const dailyTemps = w?.daily?.temperature_2m_min || [12, 11, 12, 10, 10, 11, 12];
+    const dailyDates = w?.daily?.time || Array.from({length:7}, (_,i)=>getFormattedDate(i));
+
+    let html = '';
+    let weekTartusCost = 0;
+    let weekVillageCost = 0;
+    let weekGasGrams = 0;
+    let weekKwh = 0;
+
+    for (let i = 0; i < 7; i++) {
+      const dStr = dailyDates[i];
+      const dObj = new Date(dStr);
+      const dHol = isHolidayDate(dStr);
+      const dVil = isVillageDate(dStr);
+      const minT = dailyTemps[i];
+      const dayName = i === 0 ? 'اليوم' : dObj.toLocaleDateString('ar-SY', { weekday: 'long' });
+
+      const weatherFactor = Math.max(0.75, 1 + ((15 - minT) * 0.05));
+
+      if (dVil) {
+        const vilProf = getLearnedProfile(dObj.getDay(), 'village');
+        const adjMins = Math.round(vilProf.avgMins * weatherFactor);
+        const uMazut = calcUsage('mazut_std', adjMins);
+        weekVillageCost += uMazut.cost;
+
+        if (i === 0) {
+          document.getElementById('fcTemp').textContent = `${minT}°C`;
+          document.getElementById('fcTodayEst').textContent = `${uMazut.cost.toFixed(1)} ل.س`;
+        }
+        html += `
+          <div class="log-item" onclick="quickToggleDayInForecast('${dStr}')" style="cursor:pointer;">
+            <div>
+              <strong>${dayName}</strong> <span style="color:var(--green); font-size:0.72rem;">🌿 رأس الكتان (مازوت)</span>
+              <div style="font-size:0.72rem; color:var(--muted);">🌡️ صغرى ${minT}° • ${uMazut.mazutL.toFixed(2)} ل مازوت (طرطوس 0)</div>
+            </div>
+            <div style="text-align:left;"><strong style="color:var(--green);">${uMazut.cost.toFixed(1)} ل.س</strong></div>
+          </div>`;
+        continue;
+      }
+
+      const tarProf = getLearnedProfile(dObj.getDay(), 'tartus');
+      const holBoost = dHol ? 1.25 : 1.0;
+      const adjMins = Math.round(tarProf.avgMins * holBoost * weatherFactor);
+      // توزيع حسب نسبة الوصل الفعلي ضمن نافذة السهرة والتدفئة
+      const elecMins = Math.round(adjMins * Math.min(0.8, rat.effectiveElecRatio * 1.25));
+      const gasMins = Math.max(0, adjMins - elecMins);
+
+      const uElec = calcUsage('elec_1500', elecMins);
+      const uGas = calcUsage('gas_low', gasMins);
+      const totalDayCost = uElec.cost + uGas.cost;
+
+      weekTartusCost += totalDayCost;
+      weekGasGrams += uGas.gasG;
+      weekKwh += uElec.kwh;
+
+      if (i === 0) {
+        document.getElementById('fcTemp').textContent = `${minT}°C`;
+        document.getElementById('fcTodayEst').textContent = `${totalDayCost.toFixed(1)} ل.س`;
+      }
+
+      html += `
+        <div class="log-item" onclick="quickToggleDayInForecast('${dStr}')" style="cursor:pointer;">
+          <div>
+            <strong>${dayName}</strong> ${dHol ? '<span style="color:var(--blue);font-size:0.7rem;">(عطلة)</span>' : ''}
+            <div style="font-size:0.72rem; color:var(--muted);">🌡️ صغرى ${minT}° • ${(adjMins/60).toFixed(1)} س</div>
+          </div>
+          <div style="text-align:left;">
+            <strong style="color:var(--accent);">${totalDayCost.toFixed(1)} ل.س</strong>
+            <div style="font-size:0.66rem; color:var(--muted);">⚡${elecMins}د | 🔥${gasMins}د</div>
+          </div>
+        </div>`;
+    }
+    document.getElementById('weeklyForecastList').innerHTML = html;
+
+    const monthEstCost = ((weekTartusCost + weekVillageCost) / 7) * 30;
+    const gasWeightG = (parseFloat(state.settings.gasWeight) || 10) * 1000;
+    const monthEstCylinders = ((weekGasGrams / 7) * 30) / gasWeightG;
+
+    const cycleStart = new Date(state.settings.cycleStartDate || '2026-11-18');
+    const cycleEnd = new Date(cycleStart);
+    cycleEnd.setDate(cycleStart.getDate() + 60);
+    const daysLeftInCycle = Math.max(0, Math.ceil((cycleEnd - new Date()) / (1000 * 60 * 60 * 24)));
+    const projectedCycleKwh = getTotalCycleKwh() + ((weekKwh / 7) * daysLeftInCycle);
+
+    document.getElementById('fcMonthCost').textContent = `${Math.round(monthEstCost)} ل.س`;
+    document.getElementById('fcMonthGas').textContent = `${monthEstCylinders.toFixed(1)} جرة`;
+    document.getElementById('fcCycleKwh').textContent = `${Math.round(projectedCycleKwh)} ك.و`;
+    document.getElementById('cycleDeadlineNote').innerHTML = `📅 الدورة الحالية بدأت <b>${state.settings.cycleStartDate}</b> وتنتهي <b>${cycleEnd.toISOString().split('T')[0]}</b> (متبقي <b>${daysLeftInCycle} يوم</b>).`;
+  }
+
+  function quickToggleDayInForecast(dStr) {
+    state.villageDates[dStr] = !isVillageDate(dStr);
+    saveState();
+    onDateChange();
+    renderForecast();
+  }
+
+  function renderFinance() {
+    const tartusLogs = state.logs.filter(l => (l.loc || 'tartus') === 'tartus');
+    const villageLogs = state.logs.filter(l => l.loc === 'village');
+
+    const elecCost = tartusLogs.reduce((s, l) => s + (l.elecCost || 0), 0);
+    const gasCost = tartusLogs.reduce((s, l) => s + (l.gasCost || 0), 0);
+    const mazutCost = villageLogs.reduce((s, l) => s + (l.mazutCost || l.cost || 0), 0);
+    const mazutLiters = villageLogs.reduce((s, l) => s + (l.mazutL || 0), 0);
+
+    document.getElementById('finTartusCost').textContent = `${(elecCost + gasCost).toFixed(1)} ل.س`;
+    document.getElementById('finVillageCost').textContent = `${mazutCost.toFixed(1)} ل.س`;
+    document.getElementById('finElecCost').textContent = `${elecCost.toFixed(1)} ل.س`;
+    document.getElementById('finGasCost').textContent = `${gasCost.toFixed(1)} ل.س`;
+    document.getElementById('finMazutLiters').textContent = `${mazutLiters.toFixed(1)} ل`;
+
+    const heaterKwh = getHeaterElecKwhInCycle();
+    const curKwh = getTotalCycleKwh();
+    document.getElementById('cycleProjectionText').innerHTML = heaterKwh >= 300
+      ? `🚨 المدفأة وحدها استهلكت <b>${heaterKwh.toFixed(1)} ك.و.س</b> وأنهت الشريحة المدعومة!`
+      : `ℹ️ استهلاك المدفأة بالدورة: <b>${heaterKwh.toFixed(1)} ك.و.س</b> | الإجمالي: <b>${curKwh.toFixed(1)} / 300 ك.و.س</b>.`;
+
+    const chartBox = document.getElementById('dailyCostChart');
+    const last7 = [];
+    let maxVal = 1;
+    for (let i = 6; i >= 0; i--) {
+      const dStr = getFormattedDate(-i);
+      const daySum = state.logs.filter(l => l.date === dStr).reduce((s, l) => s + l.cost, 0);
+      if (daySum > maxVal) maxVal = daySum;
+      last7.push({ lbl: new Date(dStr).toLocaleDateString('ar-SY', { weekday: 'short' }), val: daySum });
+    }
+    chartBox.innerHTML = last7.map(d => {
+      const hPct = Math.max(5, Math.round((d.val / maxVal) * 85));
+      return `<div class="bc-col">
+        <div class="bc-val">${d.val > 0 ? d.val.toFixed(0) : ''}</div>
+        <div class="bc-bar" style="height:${hPct}%; background:${d.val > 0 ? 'var(--accent)' : 'var(--card2)'};"></div>
+        <div class="bc-lbl">${d.lbl}</div>
+      </div>`;
+    }).join('');
+
+    const cylBox = document.getElementById('gasCylindersList');
+    cylBox.innerHTML = (!state.gasHistory || state.gasHistory.length === 0)
+      ? 'لم يتم تسجيل تبديل جرة بعد.'
+      : state.gasHistory.slice(0, 5).map(g => `<div class="log-item"><span>🛢️ تبديل بتاريخ <b>${g.date}</b></span><span>${g.totalCost} ل.س</span></div>`).join('');
+  }
+
+  function refillGas() {
+    const total = (parseFloat(state.settings.gasPrice) || 1600) + (parseFloat(state.settings.gasDelivery) || 400);
+    if (confirm(`تسجيل جرة غاز جديدة بتكلفة إجمالية ${total} ل.س (${state.settings.gasPrice} + ${state.settings.gasDelivery} ديلفري) وتصفير العداد؟`)) {
+      state.gasUsedGrams = 0;
+      if (!state.gasHistory) state.gasHistory = [];
+      state.gasHistory.unshift({ date: getFormattedDate(0), totalCost: total });
+      saveState();
+      renderAll();
+    }
+  }
+
+  /* =====================================================================
+     [SECTION 12: JAVASCRIPT - MANUAL DAYS PICKER, SETTINGS & INIT]
+     ===================================================================== */
+  function renderManualDaysPickers() {
+    const holContainer = document.getElementById('holidayDaysPicker');
+    const vilContainer = document.getElementById('villageDaysPicker');
+
+    holContainer.innerHTML = DAYS_AR.map((name, idx) => {
+      const active = (state.settings.holidayDays || []).includes(idx);
+      return `<div class="day-pill ${active ? 'sel-hol' : ''}" onclick="toggleWeeklyDay('holidayDays', ${idx})">${name}</div>`;
+    }).join('');
+
+    vilContainer.innerHTML = DAYS_AR.map((name, idx) => {
+      const active = (state.settings.villageDays || []).includes(idx);
+      return `<div class="day-pill ${active ? 'sel-vil' : ''}" onclick="toggleWeeklyDay('villageDays', ${idx})">${name}</div>`;
+    }).join('');
+
+    const badgesBox = document.getElementById('manualDatesBadges');
+    const vDates = Object.entries(state.villageDates).filter(([_, v]) => v).map(([d]) => d);
+    const hDates = Object.entries(state.holidaysDates).filter(([_, v]) => v).map(([d]) => d);
+    badgesBox.innerHTML = `
+      ${vDates.length ? `🌿 أيام قرية محددة: <b>${vDates.slice(-5).join('، ')}</b><br>` : ''}
+      ${hDates.length ? `🏖️ أيام عطلة محددة: <b>${hDates.slice(-5).join('، ')}</b>` : ''}
+    `;
+  }
+
+  function toggleWeeklyDay(key, dayIdx) {
+    if (!state.settings[key]) state.settings[key] = [];
+    const pos = state.settings[key].indexOf(dayIdx);
+    if (pos > -1) state.settings[key].splice(pos, 1);
+    else state.settings[key].push(dayIdx);
+    saveState();
+    renderManualDaysPickers();
+    onDateChange();
+    renderForecast();
+  }
+
+  function addManualDate(type) {
+    const dStr = document.getElementById('manualCustomDate').value;
+    if (!dStr) return;
+    if (type === 'village') state.villageDates[dStr] = true;
+    else state.holidaysDates[dStr] = true;
+    saveState();
+    renderManualDaysPickers();
+    onDateChange();
+    renderForecast();
+  }
+
+  function loadSettingsUI() {
+    const s = state.settings;
+    document.getElementById('setGasPrice').value = s.gasPrice;
+    document.getElementById('setGasDelivery').value = s.gasDelivery;
+    document.getElementById('setGasWeight').value = s.gasWeight;
+    document.getElementById('setGasAlertPct').value = s.gasAlertPct;
+    document.getElementById('setGasLowPct').value = s.gasLowPct || 50;
+    document.getElementById('setMazutPrice').value = s.mazutPrice || 150;
+    document.getElementById('setMazutTankLiters').value = s.mazutTankLiters || 5;
+    document.getElementById('setMazutTankHours').value = s.mazutTankHours || 13;
+    document.getElementById('setCycleStartDate').value = s.cycleStartDate || '2026-11-18';
+    document.getElementById('setBaseKwh').value = s.baseKwh;
+    document.getElementById('setTier1Price').value = s.tier1Price;
+    document.getElementById('setTier2Price').value = s.tier2Price;
+    document.getElementById('setHasAC').checked = !!s.hasAC;
+    document.getElementById('setOnHours').value = s.onHours;
+    document.getElementById('setOffHours').value = s.offHours;
+    document.getElementById('setNextOnTime').value = s.nextOnTime;
+    document.getElementById('setActiveStart').value = s.activeStart || '14:00';
+    document.getElementById('setActiveEnd').value = s.activeEnd || '23:30';
+    renderManualDaysPickers();
+    if (document.getElementById('cfgGithubToken')) {
+      document.getElementById('cfgGithubToken').value = cloudConfig.githubToken || '';
+      document.getElementById('cfgGistId').value = cloudConfig.gistId || '';
+      document.getElementById('cfgTgEnabled').checked = !!cloudConfig.tgEnabled;
+      document.getElementById('cfgTgToken').value = cloudConfig.tgToken || '';
+      document.getElementById('cfgTgChatId').value = cloudConfig.tgChatId || '';
+    }
+  }
+
+  function saveSettings() {
+    state.settings = {
+      ...state.settings,
+      gasPrice: parseFloat(document.getElementById('setGasPrice').value) || 1600,
+      gasDelivery: parseFloat(document.getElementById('setGasDelivery').value) || 400,
+      gasWeight: parseFloat(document.getElementById('setGasWeight').value) || 10,
+      gasAlertPct: parseFloat(document.getElementById('setGasAlertPct').value) || 20,
+      gasLowPct: parseFloat(document.getElementById('setGasLowPct').value) || 50,
+      mazutPrice: parseFloat(document.getElementById('setMazutPrice').value) || 150,
+      mazutTankLiters: parseFloat(document.getElementById('setMazutTankLiters').value) || 5,
+      mazutTankHours: parseFloat(document.getElementById('setMazutTankHours').value) || 13,
+      cycleStartDate: document.getElementById('setCycleStartDate').value || '2026-11-18',
+      baseKwh: parseFloat(document.getElementById('setBaseKwh').value) || 0,
+      tier1Price: parseFloat(document.getElementById('setTier1Price').value) || 6,
+      tier2Price: parseFloat(document.getElementById('setTier2Price').value) || 15,
+      hasAC: document.getElementById('setHasAC').checked,
+      onHours: parseFloat(document.getElementById('setOnHours').value) || 2,
+      offHours: parseFloat(document.getElementById('setOffHours').value) || 4,
+      nextOnTime: document.getElementById('setNextOnTime').value || '18:00',
+      activeStart: document.getElementById('setActiveStart').value || '14:00',
+      activeEnd: document.getElementById('setActiveEnd').value || '23:30'
+    };
+    saveState();
+    populateHeaterDropdown();
+    renderAll();
+    alert('✅ تم حفظ جميع الإعدادات ومعايرة الأجهزة!');
+  }
+
+  function switchTab(tabId, btn) {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.nav button').forEach(b => b.classList.remove('active'));
+    document.getElementById('tab-' + tabId).classList.add('active');
+    btn.classList.add('active');
+    renderAll();
+  }
+
+  function updateWeatherHeader() {
+    const loc = state.currentLoc;
+    const w = weatherCache[loc];
+    const el = document.getElementById('headerWeather');
+    el.textContent = (w && w.current)
+      ? `${LOCATIONS[loc].name}: ${w.current.temperature_2m}°C | رطوبة ${w.current.relative_humidity_2m}%`
+      : `${LOCATIONS[loc].name}: أوفلاين`;
+  }
+
+  async function fetchWeather(loc) {
+    try {
+      const { lat, lon } = LOCATIONS[loc];
+      const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m&daily=temperature_2m_min&timezone=auto`);
+      weatherCache[loc] = await res.json();
+      updateWeatherHeader();
+      renderAll();
+    } catch (e) {
+      updateWeatherHeader();
+    }
+  }
+
+  function renderAll() {
+    updateGaugesAndAlerts();
+    updateLiveClockAndRemaining();
+    updateSliderPreview();
+    renderQuickButtons();
+    renderLogs();
+    renderForecast();
+    renderFinance();
+  }
+
+  
+  /* =====================================================================
+     [SECTION 13: LIVE INTERACTIVE SESSION & AUTO-CUTOFF ENGINE]
+     ===================================================================== */
+  let cutoffAlertPlayed = false;
+
+  function playSoftChime() {
+    try {
+      if (navigator.vibrate) navigator.vibrate([250, 120, 250]);
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(587.33, ctx.currentTime); // D5
+      osc.frequency.setValueAtTime(880, ctx.currentTime + 0.18); // A5
+      gain.gain.setValueAtTime(0.15, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.55);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.55);
+    } catch (e) {}
+  }
+
+  function startLiveSession(forcedHeaterKey = null) {
+    const heaterKey = forcedHeaterKey || document.getElementById('liveQuickDeviceSelect').value;
+    const heaters = getHeatersMap();
+    const dev = heaters[heaterKey];
+    if (!dev) return;
+
+    const rat = getRationingSchedule();
+    const nowMs = Date.now();
+    // إذا كان الجهاز كهربائياً والكهرباء واصلة الآن، نحدد موعد القطع المتوقع تلقائياً
+    let expectedCutoffMs = null;
+    if (dev.kw > 0 && state.currentLoc === 'tartus' && rat.isPowerOnNow) {
+      expectedCutoffMs = nowMs + (rat.minsUntilChange * 60 * 1000);
+    }
+
+    state.activeSession = {
+      heater: heaterKey,
+      loc: state.currentLoc,
+      startTimeMs: nowMs,
+      expectedCutoffMs: expectedCutoffMs,
+      isElectric: dev.kw > 0
+    };
+    cutoffAlertPlayed = false;
+    saveState();
+    updateLiveSessionUI();
+  }
+
+  function finalizeActiveSession(customEndMs = null) {
+    if (!state.activeSession) return null;
+    const endMs = customEndMs || Date.now();
+    const elapsedMins = Math.max(1, Math.round((endMs - state.activeSession.startTimeMs) / 60000));
+    const heater = state.activeSession.heater;
+    const loc = state.activeSession.loc || state.currentLoc;
+    const usage = calcUsage(heater, elapsedMins);
+    const startObj = new Date(state.activeSession.startTimeMs);
+
+    state.logs.unshift({
+      id: Date.now(),
+      loc: loc,
+      date: startObj.toISOString().split('T')[0],
+      hour: startObj.getHours(),
+      heater: heater,
+      mins: elapsedMins,
+      ...usage
+    });
+    state.gasUsedGrams += usage.gasG;
+    state.activeSession = null;
+    saveState();
+    renderAll();
+    return { elapsedMins, usage, heater };
+  }
+
+  function stopAndSaveLiveSession() {
+    const res = finalizeActiveSession();
+    if (res) {
+      const hName = getHeatersMap()[res.heater]?.name || res.heater;
+      alert(`✅ تم إيقاف وحفظ الجلسة: ${hName} لمدة ${res.elapsedMins} دقيقة (${res.usage.cost.toFixed(2)} ل.س).`);
+    }
+    updateLiveSessionUI();
+  }
+
+  function switchLiveDeviceMidSession() {
+    const res = finalizeActiveSession();
+    if (res) {
+      const nextDev = prompt('تم حفظ الفترة السابقة! اختر الجهاز الجديد:\n1 = شمعة 750W\n2 = شمعتان 1500W\n3 = غاز ضعيف\n4 = غاز قوي', '1');
+      const mapChoice = { '1': 'elec_750', '2': 'elec_1500', '3': 'gas_low', '4': 'gas_high' };
+      if (mapChoice[nextDev]) {
+        startLiveSession(mapChoice[nextDev]);
+        return;
+      }
+    }
+    updateLiveSessionUI();
+  }
+
+  function confirmCutoffAndSwitchToGas(gasKey = 'gas_low') {
+    if (!state.activeSession) return;
+    // نحفظ جلسة الكهرباء حتى لحظة القطع المجدولة (أو الآن أيهما أقرب)
+    const cutoffEnd = state.activeSession.expectedCutoffMs && state.activeSession.expectedCutoffMs < Date.now()
+      ? state.activeSession.expectedCutoffMs
+      : Date.now();
+    finalizeActiveSession(cutoffEnd);
+    startLiveSession(gasKey);
+  }
+
+  function confirmCutoffAndStop() {
+    if (!state.activeSession) return;
+    const cutoffEnd = state.activeSession.expectedCutoffMs && state.activeSession.expectedCutoffMs < Date.now()
+      ? state.activeSession.expectedCutoffMs
+      : Date.now();
+    const res = finalizeActiveSession(cutoffEnd);
+    if (res) {
+      alert(`✅ تم حفظ جلسة الكهرباء (${res.elapsedMins} دقيقة — ${res.usage.cost.toFixed(2)} ل.س) وإيقاف التدفئة.`);
+    }
+    updateLiveSessionUI();
+  }
+
+  function snoozeCutoffPrompt(extraMins) {
+    if (!state.activeSession) return;
+    state.activeSession.expectedCutoffMs = Date.now() + (extraMins * 60 * 1000);
+    cutoffAlertPlayed = false;
+    saveState();
+    updateLiveSessionUI();
+  }
+
+  function updateLiveSessionUI() {
+    const card = document.getElementById('liveSessionCard');
+    const idleView = document.getElementById('liveIdleView');
+    const activeView = document.getElementById('liveActiveView');
+    const badge = document.getElementById('liveSessionBadge');
+    const rat = getRationingSchedule();
+
+    if (!state.activeSession) {
+      card.classList.remove('live-running');
+      idleView.style.display = 'block';
+      activeView.style.display = 'none';
+      badge.textContent = 'متوقف';
+      badge.style.background = 'var(--card2)';
+      badge.style.color = 'var(--muted)';
+
+      const hint = document.getElementById('liveIdleHint');
+      if (state.currentLoc === 'tartus' && rat.isPowerOnNow) {
+        hint.innerHTML = `💡 الكهرباء واصلة الآن لمدة <b>${Math.round(rat.minsUntilChange)} دقيقة</b> قادمة؛ اختر شمعة واضغط <b>تشغيل الآن</b> ليتابعها المؤقت تلقائياً.`;
+      } else if (state.currentLoc === 'tartus') {
+        hint.innerHTML = `🔌 الكهرباء مقطوعة حالياً؛ يمكنك تشغيل <b>الغاز</b> الآن وحساب استهلاكه بالثواني.`;
+      } else {
+        hint.innerHTML = `🌿 وضع القرية: يمكنك تشغيل <b>مدفأة المازوت</b> الآن لمتابعة استهلاك الليترات والكلفة مباشرة.`;
+      }
+      return;
+    }
+
+    // هناك جلسة نشطة الآن
+    card.classList.add('live-running');
+    idleView.style.display = 'none';
+    activeView.style.display = 'block';
+    badge.textContent = '● يعمل الآن';
+    badge.style.background = 'rgba(16,185,129,0.2)';
+    badge.style.color = 'var(--green)';
+
+    const heaters = getHeatersMap();
+    const dev = heaters[state.activeSession.heater];
+    document.getElementById('liveActiveDevName').textContent = dev ? dev.name : state.activeSession.heater;
+
+    const nowMs = Date.now();
+    const diffSecs = Math.max(0, Math.floor((nowMs - state.activeSession.startTimeMs) / 1000));
+    const hh = String(Math.floor(diffSecs / 3600)).padStart(2, '0');
+    const mm = String(Math.floor((diffSecs % 3600) / 60)).padStart(2, '0');
+    const ss = String(diffSecs % 60).padStart(2, '0');
+    document.getElementById('liveElapsedClock').textContent = `${hh}:${mm}:${ss}`;
+
+    const exactMins = diffSecs / 60;
+    const liveUsage = calcUsage(state.activeSession.heater, exactMins);
+    document.getElementById('liveRunningCost').textContent = `${liveUsage.cost.toFixed(2)} ل.س`;
+
+    const cutoffBox = document.getElementById('cutoffPromptBox');
+    const targetEl = document.getElementById('liveAutoStopTarget');
+
+    if (state.activeSession.expectedCutoffMs) {
+      const cutDate = new Date(state.activeSession.expectedCutoffMs);
+      targetEl.textContent = cutDate.toLocaleTimeString('ar-SY', { hour: '2-digit', minute: '2-digit' });
+
+      if (nowMs >= state.activeSession.expectedCutoffMs) {
+        cutoffBox.style.display = 'block';
+        const plannedMins = Math.round((state.activeSession.expectedCutoffMs - state.activeSession.startTimeMs) / 60000);
+        document.getElementById('cutoffPromptText').innerHTML =
+          `⚡ انتهى وقت وصل الكهرباء المجدول (<b>${plannedMins} دقيقة</b>)! هل انقطعت الكهرباء بالفعل وتريد التبديل للغاز؟`;
+        if (!cutoffAlertPlayed) {
+          cutoffAlertPlayed = true;
+          playSoftChime();
+          checkAndDispatchSmartTelegramAlerts();
+        }
+      } else {
+        cutoffBox.style.display = 'none';
+      }
+    } else {
+      targetEl.textContent = 'يدوي';
+      cutoffBox.style.display = 'none';
+    }
+  }
+
+  
+  /* =====================================================================
+     [SECTION 14: GITHUB SECRET GIST AUTO-SYNC & TELEGRAM ALERTS ENGINE]
+     ===================================================================== */
+  let cloudConfig = JSON.parse(localStorage.getItem('heatSmartCloudCfg') || 'null') || {
+    githubToken: '',
+    gistId: '',
+    tgEnabled: false,
+    tgToken: '',
+    tgChatId: ''
+  };
+
+  let pushTimer = null;
+
+  function saveCloudConfig() {
+    localStorage.setItem('heatSmartCloudCfg', JSON.stringify(cloudConfig));
+  }
+
+  function setSyncBadge(status, text) {
+    const badge = document.getElementById('cloudSyncBadge');
+    const stText = document.getElementById('settingsSyncStatus');
+    if (badge) {
+      badge.className = 'sync-pill ' + (status === 'ok' ? 'sync-ok' : status === 'busy' ? 'sync-busy' : status === 'err' ? 'sync-err' : '');
+      badge.textContent = text;
+    }
+    if (stText) stText.textContent = text;
+  }
+
+  function scheduleCloudPush() {
+    if (!cloudConfig.githubToken || !cloudConfig.gistId) return;
+    setSyncBadge('busy', '☁️ جاري الحفظ...');
+    clearTimeout(pushTimer);
+    pushTimer = setTimeout(() => {
+      syncPushToGist();
+    }, 900);
+  }
+
+  async function syncPushToGist() {
+    if (!cloudConfig.githubToken || !cloudConfig.gistId) {
+      setSyncBadge('none', '☁️ محلي');
+      return false;
+    }
+    setSyncBadge('busy', '☁️ رفع...');
+    try {
+      // تضمين إعدادات تيليغرام غير السرية أو المزامنة في الكائن السحابي
+      const payloadToSync = {
+        ...state,
+        _tgMeta: {
+          tgEnabled: cloudConfig.tgEnabled,
+          tgToken: cloudConfig.tgToken,
+          tgChatId: cloudConfig.tgChatId
+        }
+      };
+      const res = await fetch(`https://api.github.com/gists/${cloudConfig.gistId.trim()}`, {
+        method: 'PATCH',
+        headers: {
+          'Authorization': `token ${cloudConfig.githubToken.trim()}`,
+          'Accept': 'application/vnd.github+json',
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          files: {
+            'heatSmart.json': {
+              content: JSON.stringify(payloadToSync, null, 2)
+            }
+          }
+        })
+      });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const timeStr = new Date().toLocaleTimeString('ar-SY', { hour: '2-digit', minute: '2-digit' });
+      setSyncBadge('ok', `☁️ متزامن ${timeStr}`);
+      return true;
+    } catch (e) {
+      setSyncBadge('err', '☁️ خطأ مزامنة');
+      return false;
+    }
+  }
+
+  async function syncPullFromGist(manualAlert = false) {
+    if (!cloudConfig.githubToken || !cloudConfig.gistId) {
+      setSyncBadge('none', '☁️ محلي');
+      return false;
+    }
+    setSyncBadge('busy', '☁️ تحديث...');
+    try {
+      const res = await fetch(`https://api.github.com/gists/${cloudConfig.gistId.trim()}?t=${Date.now()}`, {
+        headers: {
+          'Authorization': `token ${cloudConfig.githubToken.trim()}`,
+          'Accept': 'application/vnd.github+json'
+        }
+      });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const data = await res.json();
+      const fileObj = data.files && (data.files['heatSmart.json'] || Object.values(data.files)[0]);
+      if (!fileObj || !fileObj.content) throw new Error('Empty Gist');
+
+      const remoteState = JSON.parse(fileObj.content);
+      if (remoteState && remoteState.settings && Array.isArray(remoteState.logs)) {
+        // استعادة إعدادات تيليغرام إن وجدت في Gist
+        if (remoteState._tgMeta && !cloudConfig.tgToken && remoteState._tgMeta.tgToken) {
+          cloudConfig.tgEnabled = !!remoteState._tgMeta.tgEnabled;
+          cloudConfig.tgToken = remoteState._tgMeta.tgToken;
+          cloudConfig.tgChatId = remoteState._tgMeta.tgChatId;
+          saveCloudConfig();
+        }
+        delete remoteState._tgMeta;
+
+        // اعتماد النسخة الأحدث زمنياً أو السحب القسري عند الطلب اليدوي
+        const localTs = state.lastUpdatedMs || 0;
+        const remoteTs = remoteState.lastUpdatedMs || 0;
+        if (manualAlert || remoteTs >= localTs || state.logs.length === 0) {
+          state = {
+            ...state,
+            ...remoteState,
+            settings: { ...state.settings, ...remoteState.settings }
+          };
+          saveState(true); // حفظ محلي دون إعادة الرفع فوراً
+          loadSettingsUI();
+          updateLocationUI();
+          populateHeaterDropdown();
+          renderAll();
+          updateLiveSessionUI();
+        } else if (localTs > remoteTs && state.logs.length > 0) {
+          // المحلية أحدث (مثلاً الترقية الأولى من V7): نرفعها للسحابة
+          await syncPushToGist();
+          return true;
+        }
+      } else if (state.logs.length > 0) {
+        // Gist فارغ '{}' ولدينا بيانات محلية -> نرفعها فوراً
+        await syncPushToGist();
+        return true;
+      }
+
+      const timeStr = new Date().toLocaleTimeString('ar-SY', { hour: '2-digit', minute: '2-digit' });
+      setSyncBadge('ok', `☁️ متزامن ${timeStr}`);
+      if (manualAlert) alert('✅ تمت المزامنة بنجاح مع GitHub Gist!');
+      return true;
+    } catch (e) {
+      setSyncBadge('err', '☁️ تعذر السحب');
+      if (manualAlert) alert('❌ تعذر الاتصال بـ GitHub Gist. تأكد من صحة Token و Gist ID.');
+      return false;
+    }
+  }
+
+  function saveCloudCredentialsAndSync(mode) {
+    cloudConfig.githubToken = document.getElementById('cfgGithubToken').value.trim();
+    cloudConfig.gistId = document.getElementById('cfgGistId').value.trim();
+    saveCloudConfig();
+    if (!cloudConfig.githubToken || !cloudConfig.gistId) {
+      alert('⚠️ يرجى إدخال كل من GitHub Token و Gist ID أولاً.');
+      return;
+    }
+    if (mode === 'push') {
+      syncPushToGist().then(ok => {
+        if (ok) alert('✅ تم حفظ الربط ورفع بياناتك الحالية إلى Secret Gist بنجاح!');
+        else alert('❌ فشل الرفع؛ تأكد أن التوكن يملك صلاحية gist وأن Gist ID صحيح.');
+      });
+    } else {
+      syncPullFromGist(true);
+    }
+  }
+
+  function toggleTelegramFields() {
+    cloudConfig.tgEnabled = document.getElementById('cfgTgEnabled').checked;
+    saveCloudConfig();
+  }
+
+  function saveTelegramConfig() {
+    cloudConfig.tgEnabled = document.getElementById('cfgTgEnabled').checked;
+    cloudConfig.tgToken = document.getElementById('cfgTgToken').value.trim();
+    cloudConfig.tgChatId = document.getElementById('cfgTgChatId').value.trim();
+    saveCloudConfig();
+    scheduleCloudPush();
+    alert('✅ تم حفظ إعدادات إشعارات تيليغرام!');
+  }
+
+  async function sendTelegramMessage(text, alertKey = null) {
+    if (!cloudConfig.tgEnabled || !cloudConfig.tgToken || !cloudConfig.tgChatId) return false;
+
+    // منع تكرار نفس التنبيه في نفس اليوم
+    if (alertKey) {
+      const todayKey = `${alertKey}_${getFormattedDate(0)}`;
+      const sentMap = JSON.parse(localStorage.getItem('heatSmartTgSent') || '{}');
+      if (sentMap[todayKey]) return false;
+      sentMap[todayKey] = Date.now();
+      localStorage.setItem('heatSmartTgSent', JSON.stringify(sentMap));
+    }
+
+    try {
+      const res = await fetch(`https://api.telegram.org/bot${cloudConfig.tgToken}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chat_id: cloudConfig.tgChatId,
+          text: text,
+          parse_mode: 'HTML'
+        })
+      });
+      return res.ok;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  async function testTelegramAlert() {
+    saveTelegramConfig();
+    if (!cloudConfig.tgToken || !cloudConfig.tgChatId) {
+      alert('⚠️ أدخل Bot Token و Chat ID أولاً.');
+      return;
+    }
+    const ok = await sendTelegramMessage(
+      `🔥 <b>متتبع التدفئة الذكي V8</b>
+✅ تم ربط إشعارات تيليغرام بنجاح!
+📍 الموقع النشط: <b>${LOCATIONS[state.currentLoc].name}</b>`
+    );
+    alert(ok ? '✅ وصلت الرسالة التجريبية إلى تيليغرام!' : '❌ فشل الإرسال؛ تأكد من Token و Chat ID وأنك ضغطت Start في البوت.');
+  }
+
+  function checkAndDispatchSmartTelegramAlerts() {
+    if (!cloudConfig.tgEnabled) return;
+
+    // 1. تنبيه انتهاء وقت وصل الكهرباء المجدول
+    if (state.activeSession && state.activeSession.expectedCutoffMs && Date.now() >= state.activeSession.expectedCutoffMs) {
+      const devName = getHeatersMap()[state.activeSession.heater]?.name || 'المدفأة الكهربائية';
+      sendTelegramMessage(
+        `⚡ <b>تنبيه التقنين — متتبع التدفئة</b>
+انتهى وقت وصل الكهرباء المجدول أثناء تشغيل <b>${devName}</b>.
+افتح التطبيق لتأكيد الانقطاع والتبديل للغاز.`,
+        'cutoff_due'
+      );
+    }
+
+    // 2. تنبيه قرب انتهاء جرة الغاز
+    const totalGasG = (parseFloat(state.settings.gasWeight) || 10) * 1000;
+    const remGasG = Math.max(0, totalGasG - state.gasUsedGrams);
+    const gasPct = (remGasG / totalGasG) * 100;
+    const alertPct = parseFloat(state.settings.gasAlertPct) || 20;
+    if (gasPct <= alertPct) {
+      sendTelegramMessage(
+        `🛢️ <b>تنبيه مخزون الغاز</b>
+المتبقي في الجرة <b>${(remGasG/1000).toFixed(2)} كغ (${Math.round(gasPct)}%)</b> فقط.
+يُنصح بطلب تبديل الجرة قريباً.`,
+        'gas_low_stock'
+      );
+    }
+
+    // 3. تنبيه اقتراب المدفأة من استهلاك 300 ك.و.س
+    const heaterKwh = getHeaterElecKwhInCycle();
+    if (heaterKwh >= 250) {
+      sendTelegramMessage(
+        `⚡ <b>تنبيه الشريحة المدعومة</b>
+استهلاك المدفأة الكهربائية بلغ <b>${heaterKwh.toFixed(1)} ك.و.س</b> في الدورة الحالية (الحد المدعوم 300 ك.و.س).`,
+        'kwh_tier_warn'
+      );
+    }
+  }
+
+  // التشغيل الأولي
+  loadSettingsUI();
+  updateLocationUI();
+  populateHeaterDropdown();
+  setDateOffset(0);
+  renderAll();
+  setInterval(() => { updateLiveClockAndRemaining(); updateLiveSessionUI(); }, 1000);
+  updateLiveSessionUI();
+  fetchWeather('tartus');
+  fetchWeather('village');
+  if (cloudConfig.githubToken && cloudConfig.gistId) { syncPullFromGist(false); }
+  setInterval(checkAndDispatchSmartTelegramAlerts, 60000);
+</script>
+</body>
+</html>
