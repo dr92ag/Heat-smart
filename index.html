@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>متتبع التدفئة الذكي V8 - طرطوس / رأس الكتان</title>
+<title>متتبع التدفئة الذكي V9 - طرطوس / رأس الكتان</title>
 
 <!-- =====================================================================
      [SECTION 1: STYLES, THEME & CIRCULAR GAUGES]
@@ -121,7 +121,7 @@
      ===================================================================== -->
 <header>
   <div class="header-top">
-    <h1>🔥 متتبع التدفئة V8</h1>
+    <h1>🔥 متتبع التدفئة V9</h1>
     <div style="display:flex; gap:5px; align-items:center;">
       <span class="sync-pill" id="cloudSyncBadge" onclick="syncPullFromGist(true)" title="اضغط للمزامنة الآن">☁️ محلي</span>
       <span class="weather-pill" id="headerWeather">الطقس...</span>
@@ -522,9 +522,39 @@
       <div id="manualDatesBadges" style="margin-top:8px; font-size:0.74rem; color:var(--muted);"></div>
     </div>
 
+    <!-- معايرة المدفأة الكهربائية والمدفأة المشتركة -->
+    <div class="card" style="border-color: rgba(249, 115, 22, 0.45);">
+      <div class="card-title" style="color:var(--accent);">🔥 إعداد ومعايرة المدافئ (الكهربائية والمشتركة)</div>
+      <div class="grid-2">
+        <div>
+          <label>استطاعة شمعة المدفأة الكهربائية (واط)</label>
+          <input type="number" id="setElecCandleW" step="50" value="750">
+        </div>
+        <div>
+          <label>استطاعة التيربو بالكهربائية (واط)</label>
+          <input type="number" id="setElecTurboW" step="100" value="2000">
+        </div>
+        <div>
+          <label>استطاعة شمعة المشتركة (واط × 3 شمعات)</label>
+          <input type="number" id="setSharedCandleW" step="50" value="400">
+        </div>
+        <div>
+          <label>استهلاك غاز المشتركة القوي (غرام/ساعة)</label>
+          <input type="number" id="setGasHighGrams" step="10" value="270">
+        </div>
+        <div>
+          <label>نسبة استهلاك الغاز بالوضع الضعيف (%)</label>
+          <input type="number" id="setGasLowPct" step="5" value="50">
+        </div>
+      </div>
+      <div style="font-size:0.71rem; color:var(--muted); margin-top:6px;">
+        ℹ️ المدفأة المشتركة تعمل إما <b>غاز فقط</b> (قوي/ضعيف) أو <b>كهرباء فقط</b> (شمعة / شمعتان / 3 شمعات).
+      </div>
+    </div>
+
     <!-- معايرة الأجهزة والوقود -->
     <div class="card">
-      <div class="card-title">🔥 تسعير الوقود ومعايرة الأجهزة (ليرة جديدة)</div>
+      <div class="card-title">⛽ تسعير الغاز والمازوت (ليرة جديدة)</div>
       <div class="grid-2">
         <div>
           <label>سعر جرة الغاز (ل.س)</label>
@@ -541,10 +571,6 @@
         <div>
           <label>تنبيه قرب انتهاء الجرة (%)</label>
           <input type="number" id="setGasAlertPct" step="5" value="20">
-        </div>
-        <div>
-          <label>نسبة استهلاك الغاز بالوضع الضعيف (%)</label>
-          <input type="number" id="setGasLowPct" step="5" value="50">
         </div>
         <div>
           <label>سعر ليتر المازوت بالقرية (ل.س)</label>
@@ -642,9 +668,9 @@
   const DAYS_AR = ['أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت'];
 
   // استيراد تلقائي من V5 إذا كانت موجودة
-  const legacyData = JSON.parse(localStorage.getItem('heatSmartV7') || localStorage.getItem('heatSmartV6') || localStorage.getItem('heatSmartV5') || 'null');
+  const legacyData = JSON.parse(localStorage.getItem('heatSmartV8') || localStorage.getItem('heatSmartV7') || localStorage.getItem('heatSmartV6') || localStorage.getItem('heatSmartV5') || 'null');
 
-  let state = JSON.parse(localStorage.getItem('heatSmartV8')) || legacyData || {
+  let state = JSON.parse(localStorage.getItem('heatSmartV9')) || legacyData || {
     currentLoc: 'tartus',
     villageDates: {},
     holidaysDates: {},
@@ -661,7 +687,11 @@
       gasDelivery: 400,
       gasWeight: 10,
       gasAlertPct: 20,
+      gasHighGrams: 270,
       gasLowPct: 50,
+      elecCandleW: 750,
+      elecTurboW: 2000,
+      sharedCandleW: 400,
       mazutPrice: 150,
       mazutTankLiters: 5,
       mazutTankHours: 13,
@@ -681,7 +711,7 @@
 
   function saveState(skipCloudPush = false) {
     state.lastUpdatedMs = Date.now();
-    localStorage.setItem('heatSmartV8', JSON.stringify(state));
+    localStorage.setItem('heatSmartV9', JSON.stringify(state));
     if (!skipCloudPush) {
       scheduleCloudPush();
     }
@@ -775,24 +805,26 @@
   }
 
   function getHeatersMap() {
+    const gasHighG = parseFloat(state.settings.gasHighGrams) || 270;
     const lowRatio = (parseFloat(state.settings.gasLowPct) || 50) / 100;
+    const eW = parseFloat(state.settings.elecCandleW) || 750;
+    const tW = parseFloat(state.settings.elecTurboW) || 2000;
+    const sW = parseFloat(state.settings.sharedCandleW) || 400;
     const mazutLitersPerHour = (parseFloat(state.settings.mazutTankLiters) || 5) / (parseFloat(state.settings.mazutTankHours) || 13);
 
     const map = {
-      elec_750:        { name: 'كهربائية: شمعة واحدة (750W)', kw: 0.75, gasG: 0, mazutL: 0, loc: 'tartus' },
-      elec_1500:       { name: 'كهربائية: شمعتان (1500W)', kw: 1.50, gasG: 0, mazutL: 0, loc: 'tartus' },
-      elec_2250:       { name: 'كهربائية: 3 شمعات (2250W)', kw: 2.25, gasG: 0, mazutL: 0, loc: 'tartus' },
-      elec_2000:       { name: 'كهربائية: تيربو فقط (2000W)', kw: 2.00, gasG: 0, mazutL: 0, loc: 'tartus' },
-      elec_2750_turbo: { name: 'كهربائية: تيربو + شمعة (2750W)', kw: 2.75, gasG: 0, mazutL: 0, loc: 'tartus' },
-      elec_3500_turbo: { name: 'كهربائية: تيربو + شمعتين (3500W)', kw: 3.50, gasG: 0, mazutL: 0, loc: 'tartus' },
+      elec_750:        { name: `كهربائية: شمعة واحدة (${eW}W)`, kw: eW / 1000, gasG: 0, mazutL: 0, loc: 'tartus' },
+      elec_1500:       { name: `كهربائية: شمعتان (${eW * 2}W)`, kw: (eW * 2) / 1000, gasG: 0, mazutL: 0, loc: 'tartus' },
+      elec_2250:       { name: `كهربائية: 3 شمعات (${eW * 3}W)`, kw: (eW * 3) / 1000, gasG: 0, mazutL: 0, loc: 'tartus' },
+      elec_2000:       { name: `كهربائية: تيربو فقط (${tW}W)`, kw: tW / 1000, gasG: 0, mazutL: 0, loc: 'tartus' },
+      elec_2750_turbo: { name: `كهربائية: تيربو + شمعة (${tW + eW}W)`, kw: (tW + eW) / 1000, gasG: 0, mazutL: 0, loc: 'tartus' },
+      elec_3500_turbo: { name: `كهربائية: تيربو + شمعتين (${tW + eW * 2}W)`, kw: (tW + eW * 2) / 1000, gasG: 0, mazutL: 0, loc: 'tartus' },
 
-      gas_high:        { name: 'مشتركة (غاز قوي 270غ/س)', kw: 0, gasG: 270, mazutL: 0, loc: 'tartus' },
-      gas_low:         { name: `مشتركة (غاز ضعيف ${Math.round(270*lowRatio)}غ/س)`, kw: 0, gasG: 270 * lowRatio, mazutL: 0, loc: 'tartus' },
-      shared_e400:     { name: 'مشتركة (كهرباء شمعة 400W)', kw: 0.40, gasG: 0, mazutL: 0, loc: 'tartus' },
-      shared_e800:     { name: 'مشتركة (كهرباء شمعتين 800W)', kw: 0.80, gasG: 0, mazutL: 0, loc: 'tartus' },
-      hybrid_hi_400:   { name: 'مشتركة هجين: غاز قوي + 400W', kw: 0.40, gasG: 270, mazutL: 0, loc: 'tartus' },
-      hybrid_hi_800:   { name: 'مشتركة هجين: غاز قوي + 800W', kw: 0.80, gasG: 270, mazutL: 0, loc: 'tartus' },
-      hybrid_lo_400:   { name: 'مشتركة هجين: غاز ضعيف + 400W', kw: 0.40, gasG: 270 * lowRatio, mazutL: 0, loc: 'tartus' },
+      gas_high:        { name: `مشتركة (غاز قوي ${gasHighG}غ/س)`, kw: 0, gasG: gasHighG, mazutL: 0, loc: 'tartus' },
+      gas_low:         { name: `مشتركة (غاز ضعيف ${Math.round(gasHighG * lowRatio)}غ/س)`, kw: 0, gasG: gasHighG * lowRatio, mazutL: 0, loc: 'tartus' },
+      shared_e400:     { name: `مشتركة (كهرباء شمعة ${sW}W)`, kw: sW / 1000, gasG: 0, mazutL: 0, loc: 'tartus' },
+      shared_e800:     { name: `مشتركة (كهرباء شمعتين ${sW * 2}W)`, kw: (sW * 2) / 1000, gasG: 0, mazutL: 0, loc: 'tartus' },
+      shared_e1200:    { name: `مشتركة (كهرباء 3 شمعات ${sW * 3}W)`, kw: (sW * 3) / 1000, gasG: 0, mazutL: 0, loc: 'tartus' },
 
       mazut_std:       { name: `مدفأة مازوت (عيار اعتيادي ${mazutLitersPerHour.toFixed(2)} ل/س)`, kw: 0, gasG: 0, mazutL: mazutLitersPerHour, loc: 'village' },
       mazut_high:      { name: `مدفأة مازوت (عيار مرتفع ${(mazutLitersPerHour*1.3).toFixed(2)} ل/س)`, kw: 0, gasG: 0, mazutL: mazutLitersPerHour * 1.3, loc: 'village' },
@@ -891,20 +923,64 @@
 
   function getLearnedProfile(dayOfWeek, loc = 'tartus') {
     const locLogs = state.logs.filter(l => (l.loc || 'tartus') === loc);
-    const sameDayLogs = locLogs.filter(l => new Date(l.date).getDay() === dayOfWeek);
-    const sourceLogs = sameDayLogs.length >= 2 ? sameDayLogs : locLogs;
+    const heaters = getHeatersMap();
 
-    if (sourceLogs.length === 0) {
-      return loc === 'village'
-        ? { avgMins: 300, confidence: 'ابتدائي' }
-        : { avgMins: 180, confidence: 'ابتدائي' };
+    // استخراج أكثر جهاز كهربائي وأكثر وضع غاز استخداماً من سجلات المستخدم الفعلية
+    let prefElecKey = 'elec_750';
+    let prefGasKey = 'gas_low';
+    if (locLogs.length > 0) {
+      const elecFreq = {}, gasFreq = {};
+      locLogs.forEach(l => {
+        const h = heaters[l.heater];
+        if (!h) return;
+        if (h.kw > 0) elecFreq[l.heater] = (elecFreq[l.heater] || 0) + l.mins;
+        if (h.gasG > 0) gasFreq[l.heater] = (gasFreq[l.heater] || 0) + l.mins;
+      });
+      const topE = Object.entries(elecFreq).sort((a, b) => b[1] - a[1])[0];
+      const topG = Object.entries(gasFreq).sort((a, b) => b[1] - a[1])[0];
+      if (topE) prefElecKey = topE[0];
+      if (topG) prefGasKey = topG[0];
     }
 
-    const uniqueDates = new Set(sourceLogs.map(l => l.date)).size || 1;
-    const avgMins = sourceLogs.reduce((s, l) => s + l.mins, 0) / uniqueDates;
+    if (locLogs.length === 0) {
+      return loc === 'village'
+        ? { avgMins: 300, confidence: 'ابتدائي (بانتظار أول جلسة)', prefElecKey, prefGasKey, learnedDays: 0 }
+        : { avgMins: 240, confidence: 'ابتدائي (بانتظار أول جلسة)', prefElecKey, prefGasKey, learnedDays: 0 };
+    }
+
+    // تجميع الدقائق لكل يوم مسجل فعلياً (يتعلم من كل يوم جديد فوراً)
+    const dayTotals = {};
+    locLogs.forEach(l => {
+      dayTotals[l.date] = (dayTotals[l.date] || 0) + (l.mins || 0);
+    });
+    const allDates = Object.keys(dayTotals).sort();
+    const learnedDays = allDates.length;
+
+    // متوسط مرجح يعطي وزناً أكبر للأيام الأحدث (Recency-weighted daily learning)
+    let weightedSum = 0, weightTotal = 0;
+    allDates.forEach((d, idx) => {
+      const w = 1 + (idx * 0.25);
+      weightedSum += dayTotals[d] * w;
+      weightTotal += w;
+    });
+    const overallWeightedAvg = weightedSum / weightTotal;
+
+    // دمج مع متوسط نفس يوم الأسبوع إذا توفر
+    const sameDayDates = allDates.filter(d => new Date(d).getDay() === dayOfWeek);
+    let finalAvgMins = overallWeightedAvg;
+    let confLabel = `متعلَّم من ${learnedDays} ${learnedDays === 1 ? 'يوم' : 'أيام'}`;
+    if (sameDayDates.length >= 1) {
+      const sameDayAvg = sameDayDates.reduce((s, d) => s + dayTotals[d], 0) / sameDayDates.length;
+      finalAvgMins = (sameDayAvg * 0.6) + (overallWeightedAvg * 0.4);
+      confLabel = `متعلَّم (${learnedDays} يوم | ${DAYS_AR[dayOfWeek]})`;
+    }
+
     return {
-      avgMins,
-      confidence: sameDayLogs.length >= 2 ? `متعلَّم (${uniqueDates} أسابيع)` : 'متوسط عام'
+      avgMins: Math.max(60, finalAvgMins),
+      confidence: confLabel,
+      prefElecKey,
+      prefGasKey,
+      learnedDays
     };
   }
 
@@ -939,42 +1015,54 @@
       cdTxt.textContent = `تصل بعد ${timeStr}`;
     }
 
-    // حساب المتبقي الفعال من اليوم بدقة
+    // حساب المتبقي الفعال من اليوم بدقة (مع مراعاة الجلسة الحية الجارية)
     const [startH, startM] = (state.settings.activeStart || '14:00').split(':').map(Number);
     const [endH, endM] = (state.settings.activeEnd || '23:30').split(':').map(Number);
     const startMins = startH * 60 + startM;
     const endMins = endH * 60 + endM;
     const totalDaySpan = Math.max(60, endMins - startMins);
-    const remRatio = Math.min(1, rat.remEffectiveTotalMins / totalDaySpan);
+    const isAfterWindow = rat.remEffectiveTotalMins <= 0;
+    const remRatio = isAfterWindow ? 1.0 : Math.min(1, rat.remEffectiveTotalMins / totalDaySpan);
 
-    const profile = getLearnedProfile(now.getDay(), loc);
+    const targetDayIdx = isAfterWindow ? ((now.getDay() + 1) % 7) : now.getDay();
+    const profile = getLearnedProfile(targetDayIdx, loc);
     const w = weatherCache[loc];
-    const minT = w?.daily?.temperature_2m_min?.[0] || 12;
-    const weatherFactor = Math.max(0.75, 1 + ((15 - minT) * 0.05));
+    const minT = w?.daily?.temperature_2m_min?.[isAfterWindow ? 1 : 0] || 12;
+    const weatherFactor = Math.max(0.8, 1 + ((15 - minT) * 0.04));
 
     const todayLogs = state.logs.filter(l => l.date === todayStr && (l.loc || 'tartus') === loc);
-    const loggedMins = todayLogs.reduce((s, l) => s + l.mins, 0);
+    const activeMinsNow = state.activeSession ? Math.floor((Date.now() - state.activeSession.startTimeMs) / 60000) : 0;
+    const loggedMins = todayLogs.reduce((s, l) => s + l.mins, 0) + activeMinsNow;
 
     const expectedTotalMins = Math.round(profile.avgMins * weatherFactor);
-    const remRunMins = Math.max(0, Math.round((expectedTotalMins * remRatio) - (loggedMins * 0.25)));
+    const remRunMins = isAfterWindow
+      ? expectedTotalMins
+      : Math.max(30, Math.round(Math.max(expectedTotalMins - loggedMins, expectedTotalMins * remRatio * 0.65)));
 
-    document.getElementById('remEffectiveTime').textContent = `${(rat.remEffectiveTotalMins / 60).toFixed(1)} س`;
+    document.getElementById('remEffectiveTime').textContent = isAfterWindow
+      ? 'غداً'
+      : `${(rat.remEffectiveTotalMins / 60).toFixed(1)} س`;
 
     if (loc === 'village') {
       const uMazut = calcUsage('mazut_std', remRunMins);
       document.getElementById('remEstUsage').textContent = `${uMazut.mazutL.toFixed(2)} ل مازوت`;
       document.getElementById('remEstCost').textContent = `${uMazut.cost.toFixed(1)} ل.س`;
-      document.getElementById('remDayNote').textContent = `🌿 القرية (${profile.confidence}): تشغيل متوقع لما تبقى ${(remRunMins/60).toFixed(1)} س.`;
+      document.getElementById('remDayNote').textContent = `🌿 القرية (${profile.confidence}): ${isAfterWindow ? 'توقع الغد' : 'تشغيل متوقع لما تبقى'} ${(remRunMins/60).toFixed(1)} س.`;
     } else {
-      // توزيع التشغيل المتبقي بناءً على ساعات الوصل الفعلية المتبقية في السهرة فقط
-      const remElecMins = Math.min(rat.remEffectiveOnMins, Math.round(remRunMins * Math.min(0.8, rat.remElecRatio * 1.3)));
+      const effectiveOnAvail = isAfterWindow ? Math.round(rat.effectiveOnHours * 60) : rat.remEffectiveOnMins;
+      const ratioToUse = isAfterWindow ? rat.effectiveElecRatio : rat.remElecRatio;
+      const remElecMins = Math.min(effectiveOnAvail, Math.round(remRunMins * Math.min(0.85, Math.max(0.25, ratioToUse * 1.35))));
       const remGasMins = Math.max(0, remRunMins - remElecMins);
 
-      const uElec = calcUsage('elec_1500', remElecMins);
-      const uGas = calcUsage('gas_low', remGasMins);
+      const uElec = calcUsage(profile.prefElecKey, remElecMins);
+      const uGas = calcUsage(profile.prefGasKey, remGasMins);
+      const heaters = getHeatersMap();
+      const eShort = heaters[profile.prefElecKey]?.kw ? `${Math.round(heaters[profile.prefElecKey].kw*1000)}W` : 'كهرباء';
+      const gShort = profile.prefGasKey === 'gas_high' ? 'غاز قوي' : 'غاز ضعيف';
+
       document.getElementById('remEstUsage').textContent = `${uElec.kwh.toFixed(1)}ك.و + ${Math.round(uGas.gasG)}غ`;
       document.getElementById('remEstCost').textContent = `${(uElec.cost + uGas.cost).toFixed(1)} ل.س`;
-      document.getElementById('remDayNote').textContent = `🧠 المعالج الذكي (${profile.confidence}): وصل متبقي بالسهرة ${(rat.remEffectiveOnMins/60).toFixed(1)} س ⇐ متوقع ⚡${remElecMins}د + 🔥${remGasMins}د.`;
+      document.getElementById('remDayNote').textContent = `🧠 المعالج الذكي (${profile.confidence}): ${isAfterWindow ? 'توقع الغد' : `وصل متبقي ${(effectiveOnAvail/60).toFixed(1)} س`} ⇐ ⚡${remElecMins}د (${eShort}) + 🔥${remGasMins}د (${gShort}).`;
     }
   }
 
@@ -1310,7 +1398,7 @@
 
     const heaters = getHeatersMap();
     const rat = getRationingSchedule();
-    const keysToCompare = ['shared_e400', 'elec_750', 'shared_e800', 'elec_1500', 'elec_2000', 'gas_low', 'gas_high', 'mazut_std'];
+    const keysToCompare = ['shared_e400', 'elec_750', 'shared_e800', 'shared_e1200', 'elec_1500', 'elec_2000', 'gas_low', 'gas_high', 'mazut_std'];
     if (state.settings.hasAC) keysToCompare.unshift('ac_2a');
 
     const options = keysToCompare
@@ -1398,8 +1486,8 @@
       const elecMins = Math.round(adjMins * Math.min(0.8, rat.effectiveElecRatio * 1.25));
       const gasMins = Math.max(0, adjMins - elecMins);
 
-      const uElec = calcUsage('elec_1500', elecMins);
-      const uGas = calcUsage('gas_low', gasMins);
+      const uElec = calcUsage(tarProf.prefElecKey, elecMins);
+      const uGas = calcUsage(tarProf.prefGasKey, gasMins);
       const totalDayCost = uElec.cost + uGas.cost;
 
       weekTartusCost += totalDayCost;
@@ -1558,6 +1646,10 @@
     document.getElementById('setGasDelivery').value = s.gasDelivery;
     document.getElementById('setGasWeight').value = s.gasWeight;
     document.getElementById('setGasAlertPct').value = s.gasAlertPct;
+    document.getElementById('setElecCandleW').value = s.elecCandleW || 750;
+    document.getElementById('setElecTurboW').value = s.elecTurboW || 2000;
+    document.getElementById('setSharedCandleW').value = s.sharedCandleW || 400;
+    document.getElementById('setGasHighGrams').value = s.gasHighGrams || 270;
     document.getElementById('setGasLowPct').value = s.gasLowPct || 50;
     document.getElementById('setMazutPrice').value = s.mazutPrice || 150;
     document.getElementById('setMazutTankLiters').value = s.mazutTankLiters || 5;
@@ -1589,6 +1681,10 @@
       gasDelivery: parseFloat(document.getElementById('setGasDelivery').value) || 400,
       gasWeight: parseFloat(document.getElementById('setGasWeight').value) || 10,
       gasAlertPct: parseFloat(document.getElementById('setGasAlertPct').value) || 20,
+      elecCandleW: parseFloat(document.getElementById('setElecCandleW').value) || 750,
+      elecTurboW: parseFloat(document.getElementById('setElecTurboW').value) || 2000,
+      sharedCandleW: parseFloat(document.getElementById('setSharedCandleW').value) || 400,
+      gasHighGrams: parseFloat(document.getElementById('setGasHighGrams').value) || 270,
       gasLowPct: parseFloat(document.getElementById('setGasLowPct').value) || 50,
       mazutPrice: parseFloat(document.getElementById('setMazutPrice').value) || 150,
       mazutTankLiters: parseFloat(document.getElementById('setMazutTankLiters').value) || 5,
@@ -2062,7 +2158,7 @@
       return;
     }
     const ok = await sendTelegramMessage(
-      `🔥 <b>متتبع التدفئة الذكي V8</b>
+      `🔥 <b>متتبع التدفئة الذكي V9</b>
 ✅ تم ربط إشعارات تيليغرام بنجاح!
 📍 الموقع النشط: <b>${LOCATIONS[state.currentLoc].name}</b>`
     );
