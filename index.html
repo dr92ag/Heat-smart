@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>متتبع التدفئة الذكي V10 - طرطوس / رأس الكتان</title>
+<title>متتبع التدفئة الذكي V11 - طرطوس / رأس الكتان</title>
 
 <!-- =====================================================================
      [SECTION 1: STYLES, THEME & CIRCULAR GAUGES]
@@ -38,13 +38,37 @@
   .archive-day-row:last-child { border-bottom: none; }
   .calibrate-power-btn { background: rgba(255,255,255,0.14); color: inherit; border: 1px solid currentColor; padding: 3px 8px; border-radius: 7px; font-size: 0.68rem; cursor: pointer; margin-right: 6px; }
 
+  /* Season Dual-Bar Chart (Expected vs Actual) */
+  .season-chart { display: flex; align-items: flex-end; gap: 10px; height: 145px; padding: 22px 6px 0; margin-top: 10px; border-bottom: 1px solid var(--border); overflow-x: auto; }
+  .sc-group { flex: 1; min-width: 54px; display: flex; flex-direction: column; align-items: center; height: 100%; justify-content: flex-end; }
+  .sc-bars { display: flex; align-items: flex-end; gap: 4px; height: 105px; width: 100%; justify-content: center; }
+  .sc-bar { width: 14px; border-radius: 4px 4px 0 0; min-height: 4px; transition: height 0.35s; }
+  .sc-lbl { font-size: 0.68rem; color: var(--muted); margin-top: 5px; white-space: nowrap; }
+  .sc-val { font-size: 0.58rem; color: var(--text); margin-bottom: 2px; text-align: center; }
+
   @media (min-width: 900px) {
-    body { padding-bottom: 24px; }
-    .container { max-width: 1220px; padding: 16px 20px; }
-    .nav { position: sticky; top: 82px; bottom: auto; border-top: none; border-bottom: 1px solid var(--border); max-width: 1220px; margin: 0 auto; border-radius: 0 0 14px 14px; padding: 6px 12px; }
-    .nav button { flex-direction: row; justify-content: center; gap: 6px; font-size: 0.85rem; padding: 8px 12px; }
-    .desktop-split { display: grid; grid-template-columns: 1.08fr 0.92fr; gap: 16px; align-items: start; }
-    .today-scroll-box { max-height: 360px; }
+    body { padding-bottom: 30px; }
+    header { position: sticky; top: 0; z-index: 40; }
+    .nav {
+      position: static !important;
+      top: auto !important;
+      bottom: auto !important;
+      left: auto !important;
+      right: auto !important;
+      height: auto !important;
+      width: 100%;
+      max-width: 1220px;
+      margin: 10px auto 0;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 6px 12px;
+      background: var(--card);
+    }
+    .nav button { flex-direction: row; justify-content: center; gap: 6px; font-size: 0.85rem; padding: 9px 12px; border-radius: 8px; }
+    .nav button.active { background: rgba(249, 115, 22, 0.14); }
+    .container { max-width: 1220px; padding: 14px 20px; }
+    .desktop-split { display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 16px; align-items: start; }
+    .today-scroll-box { max-height: 370px; }
   }
   .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px; margin-bottom: 12px; box-shadow: 0 4px 14px rgba(0,0,0,0.25); }
   .card-title { font-size: 0.9rem; font-weight: bold; color: var(--blue); margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
@@ -137,7 +161,7 @@
      ===================================================================== -->
 <header>
   <div class="header-top">
-    <h1>🔥 متتبع التدفئة V10</h1>
+    <h1>🔥 متتبع التدفئة V11</h1>
     <div style="display:flex; gap:5px; align-items:center;">
       <span class="sync-pill" id="cloudSyncBadge" onclick="syncPullFromGist(true)" title="اضغط للمزامنة الآن">☁️ محلي</span>
       <span class="weather-pill" id="headerWeather">الطقس...</span>
@@ -148,6 +172,17 @@
     <button id="btnLocVillage" class="loc-btn" onclick="setLocation('village')">🌿 قرية رأس الكتان</button>
   </div>
 </header>
+
+<!-- =====================================================================
+     [SECTION 7: RESPONSIVE NAVIGATION BAR (5 TABS)]
+     ===================================================================== -->
+<nav class="nav" id="mainNavBar">
+  <button class="active" data-tab="log" onclick="switchTab('log', this)"><span>🔥</span>التسجيل</button>
+  <button data-tab="forecast" onclick="switchTab('forecast', this)"><span>⚖️</span>التنبؤ</button>
+  <button data-tab="finance" onclick="switchTab('finance', this)"><span>💰</span>الحسابات</button>
+  <button data-tab="archive" onclick="switchTab('archive', this)"><span>📚</span>الأرشيف والتحليل</button>
+  <button data-tab="settings" onclick="switchTab('settings', this)"><span>⚙️</span>الإعدادات</button>
+</nav>
 
 <div class="container">
 
@@ -338,7 +373,7 @@
     <div class="card">
       <div class="card-title">
         <span>📋 جلسات اليوم فقط (<span id="todayLogsCount">0</span>)</span>
-        <button type="button" class="btn-chip" style="font-size:0.7rem; color:var(--blue);" onclick="switchTab('finance', document.querySelectorAll('.nav button')[2])">📚 الأرشيف والتحليل ⇐</button>
+        <button type="button" class="btn-chip" style="font-size:0.7rem; color:var(--blue);" onclick="switchTab('archive')">📚 الأرشيف والتحليل ⇐</button>
       </div>
       <div id="recentLogsList" class="today-scroll-box"></div>
     </div>
@@ -461,20 +496,61 @@
       <div id="gasCylindersList" style="font-size:0.8rem; color:var(--muted);"></div>
     </div>
 
-    <!-- الأرشيف اليومي والشهري وتحليل البيانات -->
-    <div class="card" style="border-color: rgba(168, 85, 247, 0.45);">
-      <div class="card-title" style="color:var(--purple);">
-        <span>📚 الأرشيف اليومي والشهري وتحليل البيانات</span>
-        <select id="archiveMonthFilter" onchange="renderArchiveAnalytics()" style="width:auto; padding:4px 8px; font-size:0.75rem;"></select>
+
+  </div>
+
+
+  <!-- =====================================================================
+       [SECTION 5B: TAB 4 - DEDICATED ARCHIVE & SEASONAL ANALYTICS]
+       ===================================================================== -->
+  <div id="tab-archive" class="tab">
+    <div class="desktop-split">
+      <div class="split-col-main">
+        <!-- مخطط الموسم الكامل: المتوقع مقابل الفعلي -->
+        <div class="card" style="border-color: rgba(56, 189, 248, 0.45);">
+          <div class="card-title" style="color:var(--blue);">
+            <span>📈 مخطط الموسم الكامل: المتوقع مقابل الفعلي (ل.س)</span>
+            <select id="seasonMetricSelect" onchange="renderSeasonChart()" style="width:auto; padding:4px 8px; font-size:0.74rem;">
+              <option value="cost">التكلفة (ل.س)</option>
+              <option value="hours">ساعات التشغيل</option>
+              <option value="kwh">الكهرباء (ك.و.س)</option>
+              <option value="gas">الغاز (كغ)</option>
+            </select>
+          </div>
+          <div style="display:flex; gap:14px; font-size:0.74rem; color:var(--muted); margin-bottom:4px;">
+            <span><i style="display:inline-block;width:10px;height:10px;background:var(--blue);border-radius:2px;margin-left:4px;"></i>المتوقع للموسم</span>
+            <span><i style="display:inline-block;width:10px;height:10px;background:var(--accent);border-radius:2px;margin-left:4px;"></i>الفعلي المسجّل</span>
+          </div>
+          <div class="season-chart" id="seasonExpectedVsActualChart"></div>
+          <div id="seasonChartSummary" style="font-size:0.74rem; color:var(--muted); margin-top:8px;"></div>
+        </div>
+
+        <!-- ملخص وتحليل الفترة المختارة -->
+        <div class="card" style="border-color: rgba(168, 85, 247, 0.45);">
+          <div class="card-title" style="color:var(--purple);">
+            <span>🧠 التحليل الإحصائي للفترة</span>
+            <select id="archiveMonthFilter" onchange="renderArchiveAnalytics()" style="width:auto; padding:4px 8px; font-size:0.75rem;"></select>
+          </div>
+          <div class="grid-3" style="margin-bottom:10px;" id="archiveSummaryStats"></div>
+          <div id="archiveAnalyticsInsight" class="alert alert-info" style="font-size:0.75rem;"></div>
+        </div>
       </div>
-      <div class="grid-3" style="margin-bottom:10px;" id="archiveSummaryStats"></div>
-      <div id="archiveAnalyticsInsight" class="alert alert-info" style="font-size:0.75rem;"></div>
-      <div id="archiveDailyList" style="max-height:360px; overflow-y:auto;"></div>
+
+      <div class="split-col-side">
+        <!-- السجل اليومي المؤرشف -->
+        <div class="card">
+          <div class="card-title">
+            <span>📅 السجل اليومي المؤرشف</span>
+            <span id="archiveDaysCountBadge" style="font-size:0.72rem; color:var(--muted);">0 يوم</span>
+          </div>
+          <div id="archiveDailyList" style="max-height:460px; overflow-y:auto;"></div>
+        </div>
+      </div>
     </div>
   </div>
 
   <!-- =====================================================================
-       [SECTION 6: TAB 4 - SETTINGS, BACKUP/EXPORT & MANUAL DAYS]
+       [SECTION 6: TAB 5 - SETTINGS, BACKUP/EXPORT & MANUAL DAYS]
        ===================================================================== -->
   <div id="tab-settings" class="tab">
 
@@ -697,15 +773,7 @@
 
 </div>
 
-<!-- =====================================================================
-     [SECTION 7: BOTTOM NAVIGATION]
-     ===================================================================== -->
-<nav class="nav">
-  <button class="active" onclick="switchTab('log', this)"><span>🔥</span>التسجيل</button>
-  <button onclick="switchTab('forecast', this)"><span>⚖️</span>المقارنة والتنبؤ</button>
-  <button onclick="switchTab('finance', this)"><span>💰</span>الحسابات</button>
-  <button onclick="switchTab('settings', this)"><span>⚙️</span>الإعدادات</button>
-</nav>
+
 
 <!-- =====================================================================
      [SECTION 8: JAVASCRIPT - STATE, DEVICES & BACKUP ENGINE]
@@ -719,9 +787,9 @@
   const DAYS_AR = ['أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت'];
 
   // استيراد تلقائي من V5 إذا كانت موجودة
-  const legacyData = JSON.parse(localStorage.getItem('heatSmartV9') || localStorage.getItem('heatSmartV8') || localStorage.getItem('heatSmartV7') || localStorage.getItem('heatSmartV6') || localStorage.getItem('heatSmartV5') || 'null');
+  const legacyData = JSON.parse(localStorage.getItem('heatSmartV10') || localStorage.getItem('heatSmartV9') || localStorage.getItem('heatSmartV8') || localStorage.getItem('heatSmartV7') || localStorage.getItem('heatSmartV6') || localStorage.getItem('heatSmartV5') || 'null');
 
-  let state = JSON.parse(localStorage.getItem('heatSmartV10')) || legacyData || {
+  let state = JSON.parse(localStorage.getItem('heatSmartV11')) || legacyData || {
     currentLoc: 'tartus',
     villageDates: {},
     holidaysDates: {},
@@ -762,7 +830,7 @@
 
   function saveState(skipCloudPush = false) {
     state.lastUpdatedMs = Date.now();
-    localStorage.setItem('heatSmartV10', JSON.stringify(state));
+    localStorage.setItem('heatSmartV11', JSON.stringify(state));
     if (!skipCloudPush) {
       scheduleCloudPush();
     }
@@ -1485,6 +1553,84 @@
     }).join('');
   }
 
+
+  function renderSeasonChart() {
+    const chartBox = document.getElementById('seasonExpectedVsActualChart');
+    const summaryEl = document.getElementById('seasonChartSummary');
+    const metric = document.getElementById('seasonMetricSelect')?.value || 'cost';
+    if (!chartBox) return;
+
+    // أشهر موسم التدفئة (تشرين الثاني -> نيسان) بناءً على سنة بداية الدورة
+    const startYear = parseInt((state.settings.cycleStartDate || '2026-11-18').slice(0, 4)) || 2026;
+    const seasonMonths = [
+      { ym: `${startYear}-11`, label: 'تشرين2', days: 30, coldFactor: 0.75 },
+      { ym: `${startYear}-12`, label: 'كانون1', days: 31, coldFactor: 1.00 },
+      { ym: `${startYear + 1}-01`, label: 'كانون2', days: 31, coldFactor: 1.25 },
+      { ym: `${startYear + 1}-02`, label: 'شباط',   days: 28, coldFactor: 1.20 },
+      { ym: `${startYear + 1}-03`, label: 'آذار',   days: 31, coldFactor: 0.85 },
+      { ym: `${startYear + 1}-04`, label: 'نيسان',  days: 30, coldFactor: 0.45 }
+    ];
+
+    // حساب الأساس اليومي المتوقع من الروتين المتعلم + التقنين
+    const rat = getRationingSchedule();
+    const prof = getLearnedProfile(new Date().getDay(), state.currentLoc);
+    const baseDailyMins = prof.avgMins;
+    const elecMinsDay = Math.round(baseDailyMins * Math.min(0.8, rat.effectiveElecRatio * 1.25));
+    const gasMinsDay = Math.max(0, baseDailyMins - elecMinsDay);
+    const uElecDay = calcUsage(prof.prefElecKey, elecMinsDay);
+    const uGasDay = calcUsage(prof.prefGasKey, gasMinsDay);
+    const baseDailyCost = uElecDay.cost + uGasDay.cost;
+    const baseDailyKwh = uElecDay.kwh;
+    const baseDailyGasKg = uGasDay.gasG / 1000;
+
+    let maxVal = 1;
+    let totalSeasonExp = 0;
+    let totalSeasonAct = 0;
+
+    const rows = seasonMonths.map(m => {
+      const mLogs = state.logs.filter(l => (l.date || '').startsWith(m.ym));
+      let actVal = 0, expVal = 0;
+      if (metric === 'cost') {
+        actVal = mLogs.reduce((s, l) => s + (l.cost || 0), 0);
+        expVal = baseDailyCost * m.days * m.coldFactor;
+      } else if (metric === 'hours') {
+        actVal = mLogs.reduce((s, l) => s + (l.mins || 0), 0) / 60;
+        expVal = (baseDailyMins / 60) * m.days * m.coldFactor;
+      } else if (metric === 'kwh') {
+        actVal = mLogs.reduce((s, l) => s + (l.kwh || 0), 0);
+        expVal = baseDailyKwh * m.days * m.coldFactor;
+      } else if (metric === 'gas') {
+        actVal = mLogs.reduce((s, l) => s + (l.gasG || 0), 0) / 1000;
+        expVal = baseDailyGasKg * m.days * m.coldFactor;
+      }
+      totalSeasonExp += expVal;
+      totalSeasonAct += actVal;
+      if (expVal > maxVal) maxVal = expVal;
+      if (actVal > maxVal) maxVal = actVal;
+      return { ...m, expVal, actVal };
+    });
+
+    const unitLabel = metric === 'cost' ? 'ل.س' : metric === 'hours' ? 'س' : metric === 'kwh' ? 'ك.و' : 'كغ';
+
+    chartBox.innerHTML = rows.map(r => {
+      const expH = Math.max(4, Math.round((r.expVal / maxVal) * 92));
+      const actH = r.actVal > 0 ? Math.max(4, Math.round((r.actVal / maxVal) * 92)) : 2;
+      return `
+        <div class="sc-group">
+          <div class="sc-val">${Math.round(r.expVal)} / ${Math.round(r.actVal)}</div>
+          <div class="sc-bars">
+            <div class="sc-bar" style="height:${expH}px; background:var(--blue);" title="المتوقع: ${r.expVal.toFixed(1)} ${unitLabel}"></div>
+            <div class="sc-bar" style="height:${actH}px; background:var(--accent);" title="الفعلي: ${r.actVal.toFixed(1)} ${unitLabel}"></div>
+          </div>
+          <div class="sc-lbl">${r.label}</div>
+        </div>`;
+    }).join('');
+
+    if (summaryEl) {
+      summaryEl.innerHTML = `📌 إجمالي الموسم الكامل (${startYear}/${startYear + 1}): المتوقع <b>${Math.round(totalSeasonExp)} ${unitLabel}</b> مقابل الفعلي المسجّل حتى الآن <b>${Math.round(totalSeasonAct)} ${unitLabel}</b>.`;
+    }
+  }
+
   function renderArchiveAnalytics() {
     const monthSel = document.getElementById('archiveMonthFilter');
     const statsBox = document.getElementById('archiveSummaryStats');
@@ -1543,6 +1689,8 @@
     });
 
     const daysArr = Object.values(byDate).sort((a, b) => b.date.localeCompare(a.date));
+    const badgeEl = document.getElementById('archiveDaysCountBadge');
+    if (badgeEl) badgeEl.textContent = `${daysArr.length} يوم`;
     const avgDailyCost = totalCost / daysArr.length;
     const topHeaterEntry = Object.entries(heaterUsageMins).sort((a, b) => b[1] - a[1])[0];
     const topHeaterName = topHeaterEntry ? (heaters[topHeaterEntry[0]]?.name || topHeaterEntry[0]) : '--';
@@ -1930,11 +2078,13 @@
     alert('✅ تم حفظ جميع الإعدادات ومعايرة الأجهزة!');
   }
 
-  function switchTab(tabId, btn) {
+  function switchTab(tabId, btn = null) {
     document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
     document.querySelectorAll('.nav button').forEach(b => b.classList.remove('active'));
-    document.getElementById('tab-' + tabId).classList.add('active');
-    btn.classList.add('active');
+    const targetTab = document.getElementById('tab-' + tabId);
+    if (targetTab) targetTab.classList.add('active');
+    const targetBtn = btn || document.querySelector(`.nav button[data-tab="${tabId}"]`);
+    if (targetBtn) targetBtn.classList.add('active');
     renderAll();
   }
 
@@ -1967,6 +2117,7 @@
     renderLogs();
     renderForecast();
     renderFinance();
+    renderSeasonChart();
     renderArchiveAnalytics();
   }
 
@@ -2393,7 +2544,7 @@
       return;
     }
     const ok = await sendTelegramMessage(
-      `🔥 <b>متتبع التدفئة الذكي V10</b>
+      `🔥 <b>متتبع التدفئة الذكي V11</b>
 ✅ تم ربط إشعارات تيليغرام بنجاح!
 📍 الموقع النشط: <b>${LOCATIONS[state.currentLoc].name}</b>`
     );
