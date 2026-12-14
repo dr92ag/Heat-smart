@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>متتبع التدفئة الذكي V12 - طرطوس / رأس الكتان</title>
+<title>متتبع التدفئة الذكي V13 - طرطوس / رأس الكتان</title>
 
 <!-- =====================================================================
      [SECTION 1: STYLES, THEME & CIRCULAR GAUGES]
@@ -50,19 +50,22 @@
     body { padding-bottom: 30px; }
     header { position: sticky; top: 0; z-index: 40; }
     .nav {
-      position: static !important;
-      top: auto !important;
+      position: sticky !important;
+      top: 84px !important;
       bottom: auto !important;
       left: auto !important;
       right: auto !important;
       height: auto !important;
-      width: 100%;
-      max-width: 1220px;
+      z-index: 35 !important;
+      width: calc(100% - 40px);
+      max-width: 1180px;
       margin: 10px auto 0;
       border: 1px solid var(--border);
       border-radius: 12px;
       padding: 6px 12px;
-      background: var(--card);
+      background: rgba(19, 28, 46, 0.96);
+      backdrop-filter: blur(10px);
+      box-shadow: 0 6px 18px rgba(0,0,0,0.3);
     }
     .nav button { flex-direction: row; justify-content: center; gap: 6px; font-size: 0.85rem; padding: 9px 12px; border-radius: 8px; }
     .nav button.active { background: rgba(249, 115, 22, 0.14); }
@@ -161,7 +164,7 @@
      ===================================================================== -->
 <header>
   <div class="header-top">
-    <h1>🔥 متتبع التدفئة V12</h1>
+    <h1>🔥 متتبع التدفئة V13</h1>
     <div style="display:flex; gap:5px; align-items:center;">
       <span class="sync-pill" id="cloudSyncBadge" onclick="syncPullFromGist(true)" title="اضغط للمزامنة الآن">☁️ محلي</span>
       <span class="weather-pill" id="headerWeather">الطقس...</span>
@@ -385,16 +388,6 @@
        [SECTION 4: TAB 2 - SMART COMPARISON & FORECASTS]
        ===================================================================== -->
   <div id="tab-forecast" class="tab">
-
-    <!-- أيهما أقل تكلفة الآن؟ -->
-    <div class="card">
-      <div class="card-title">
-        <span>⚖️ أيهما أقل تكلفة الآن؟ (ليرة جديدة/ساعة)</span>
-        <span id="currentTierBadge" style="background:var(--blue); color:#000; padding:2px 7px; border-radius:6px; font-size:0.7rem;">شريحة 1</span>
-      </div>
-      <div id="costComparisonBox"></div>
-      <div id="smartAdviceBox" class="alert alert-info" style="margin-top:8px;"></div>
-    </div>
 
     <!-- التنبؤ الشهري ودورة الشهرين -->
     <div class="card">
@@ -820,9 +813,9 @@
   const DAYS_AR = ['أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت'];
 
   // استيراد تلقائي من V5 إذا كانت موجودة
-  const legacyData = JSON.parse(localStorage.getItem('heatSmartV11') || localStorage.getItem('heatSmartV10') || localStorage.getItem('heatSmartV9') || localStorage.getItem('heatSmartV7') || localStorage.getItem('heatSmartV6') || localStorage.getItem('heatSmartV5') || 'null');
+  const legacyData = JSON.parse(localStorage.getItem('heatSmartV12') || localStorage.getItem('heatSmartV11') || localStorage.getItem('heatSmartV10') || localStorage.getItem('heatSmartV7') || localStorage.getItem('heatSmartV6') || localStorage.getItem('heatSmartV5') || 'null');
 
-  let state = JSON.parse(localStorage.getItem('heatSmartV12')) || legacyData || {
+  let state = JSON.parse(localStorage.getItem('heatSmartV13')) || legacyData || {
     currentLoc: 'tartus',
     villageDates: {},
     holidaysDates: {},
@@ -866,7 +859,7 @@
 
   function saveState(skipCloudPush = false) {
     state.lastUpdatedMs = Date.now();
-    localStorage.setItem('heatSmartV12', JSON.stringify(state));
+    localStorage.setItem('heatSmartV13', JSON.stringify(state));
     if (!skipCloudPush) {
       scheduleCloudPush();
     }
@@ -1025,19 +1018,24 @@
 
     const [actStartH, actStartM] = (state.settings.activeStart || '14:00').split(':').map(Number);
     const [actEndH, actEndM] = (state.settings.activeEnd || '23:30').split(':').map(Number);
-    const actStartMins = actStartH * 60 + actStartM;
-    const actEndMins = actEndH * 60 + actEndM;
+    let actStartMins = (isNaN(actStartH) ? 14 : actStartH) * 60 + (isNaN(actStartM) ? 0 : actStartM);
+    let actEndMins = (isNaN(actEndH) ? 23 : actEndH) * 60 + (isNaN(actEndM) ? 30 : actEndM);
+    const wrapsMidnight = actEndMins <= actStartMins;
+    if (wrapsMidnight) actEndMins += 1440;
 
     const now = new Date();
-    const nowMins = now.getHours() * 60 + now.getMinutes();
+    const rawNowMins = now.getHours() * 60 + now.getMinutes();
+    const nowMins = (wrapsMidnight && rawNowMins < actStartMins && rawNowMins < (actEndMins - 1440))
+      ? rawNowMins + 1440
+      : rawNowMins;
 
     // الحالة اللحظية الآن
-    let diffNow = (nowMins - refMins) % cycleMins;
+    let diffNow = (rawNowMins - refMins) % cycleMins;
     if (diffNow < 0) diffNow += cycleMins;
     const isPowerOnNow = diffNow < onMins;
     const minsUntilChange = isPowerOnNow ? (onMins - diffNow) : (cycleMins - diffNow);
 
-    // حساب الساعات والوصل الفعلي ضمن نافذة التدفئة الفعالة
+    // حساب الساعات والوصل الفعلي ضمن نافذة التدفئة الفعالة (حتى لو امتدت بعد منتصف الليل)
     const slots = [];
     let totalOn24 = 0;
     let effectiveOnMins = 0;
@@ -1048,15 +1046,18 @@
     for (let m = 0; m < 1440; m += 15) {
       let diff = (m - refMins) % cycleMins;
       if (diff < 0) diff += cycleMins;
-      const isOn = diff < onMins;
-      if (isOn) totalOn24 += 0.25;
+      if (diff < onMins) totalOn24 += 0.25;
+    }
 
-      if (m >= actStartMins && m < actEndMins) {
-        if (isOn) effectiveOnMins += 15;
-        if (m >= nowMins) {
-          remEffectiveTotalMins += 15;
-          if (isOn) remEffectiveOnMins += 15;
-        }
+    for (let m = actStartMins; m < actEndMins; m += 15) {
+      const modM = m % 1440;
+      let diff = (modM - refMins) % cycleMins;
+      if (diff < 0) diff += cycleMins;
+      const isOn = diff < onMins;
+      if (isOn) effectiveOnMins += 15;
+      if (m >= nowMins) {
+        remEffectiveTotalMins += 15;
+        if (isOn) remEffectiveOnMins += 15;
       }
     }
 
@@ -1258,7 +1259,7 @@
 
       document.getElementById('remEstUsage').textContent = `${uElec.kwh.toFixed(1)}ك.و + ${Math.round(uGas.gasG)}غ`;
       document.getElementById('remEstCost').textContent = `${(uElec.cost + uGas.cost).toFixed(1)} ل.س`;
-      document.getElementById('remDayNote').textContent = `🧠 المعالج الذكي (${profile.confidence}): ${isAfterWindow ? 'توقع الغد' : `وصل متبقي ${(effectiveOnAvail/60).toFixed(1)} س`} ⇐ ⚡${remElecMins}د (${eShort}) + 🔥${remGasMins}د (${gShort}).`;
+      document.getElementById('remDayNote').textContent = `🧠 المعالج الذكي (${profile.confidence}): ${isAfterWindow ? 'توقع الغد' : `وصل متبقي ${(guaranteedOnAvail/60).toFixed(1)} س`} ⇐ ⚡${remElecMins}د (${eShort}) + 🔥${remGasMins}د (${gShort}).`;
     }
   }
 
@@ -1904,50 +1905,7 @@
     saveLog();
   }
 
-  function renderComparison() {
-    const curKwh = getTotalCycleKwh();
-    const isTier2 = curKwh >= 300;
-    const badge = document.getElementById('currentTierBadge');
-    badge.textContent = isTier2 ? 'شريحة 2 (مرتفعة)' : `شريحة 1 (${curKwh.toFixed(0)}/300)`;
-    badge.style.background = isTier2 ? 'var(--red)' : 'var(--blue)';
-    badge.style.color = isTier2 ? '#fff' : '#000';
-
-    const heaters = getHeatersMap();
-    const rat = getRationingSchedule();
-    const keysToCompare = ['shared_e400', 'elec_750', 'shared_e800', 'shared_e1200', 'elec_1500', 'elec_2000', 'gas_low', 'gas_high', 'mazut_std'];
-    if (state.settings.hasAC) keysToCompare.unshift('ac_2a');
-
-    const options = keysToCompare
-      .filter(k => heaters[k])
-      .map(k => ({ key: k, name: heaters[k].name, kw: heaters[k].kw, hrCost: calcUsage(k, 60).cost }))
-      .sort((a, b) => a.hrCost - b.hrCost);
-
-    document.getElementById('costComparisonBox').innerHTML = options.map((o, idx) => `
-      <div class="comp-row ${idx === 0 ? 'best' : ''}">
-        <div>
-          <strong>${o.name}</strong> ${idx === 0 ? '<span class="badge-best">الأوفر/ساعة</span>' : ''}
-        </div>
-        <div style="text-align:left;">
-          <strong style="color:${idx === 0 ? 'var(--green)' : 'var(--text)'}; font-size:0.9rem;">${o.hrCost.toFixed(2)} ل.س</strong>
-        </div>
-      </div>
-    `).join('');
-
-    const best = options[0];
-    const bestGas = options.find(o => o.kw === 0);
-    let advice = '';
-    if (!rat.isPowerOnNow && state.currentLoc === 'tartus') {
-      advice = `🔌 <b>الكهرباء مقطوعة حالياً:</b> الخيار المتاح الأوفر الآن هو <b>${bestGas.name}</b> (${bestGas.hrCost.toFixed(2)} ل.س/ساعة).`;
-    } else if (isTier2) {
-      advice = `🚨 <b>تجاوزت 300 ك.و.س:</b> تضاعفت تعرفة الكهرباء؛ الأوفر حالياً <b>${best.name}</b> (${best.hrCost.toFixed(2)} ل.س/ساعة).`;
-    } else {
-      advice = `⚡ <b>الكهرباء متوفرة وضمن الشريحة الأولى:</b> الأوفر حالياً <b>${best.name}</b> (${best.hrCost.toFixed(2)} ل.س/ساعة).`;
-    }
-    document.getElementById('smartAdviceBox').innerHTML = advice;
-  }
-
   function renderForecast() {
-    renderComparison();
     const rat = getRationingSchedule();
     document.getElementById('rationingTimeline').innerHTML = rat.slots.map(s => `
       <div class="tl-slot" style="background:${s.isOn ? 'var(--green)' : '#334155'};">${s.hour % 3 === 0 ? s.hour : ''}</div>
@@ -2621,7 +2579,8 @@
     }
     setSyncBadge('busy', '☁️ تحديث...');
     try {
-      const res = await fetch(`https://api.github.com/gists/${cloudConfig.gistId.trim()}?t=${Date.now()}`, {
+      const res = await fetch(`https://api.github.com/gists/${cloudConfig.gistId.trim()}`, {
+        cache: 'no-store',
         headers: {
           'Authorization': `token ${cloudConfig.githubToken.trim()}`,
           'Accept': 'application/vnd.github+json'
@@ -2674,8 +2633,9 @@
       if (manualAlert) alert('✅ تمت المزامنة بنجاح مع GitHub Gist!');
       return true;
     } catch (e) {
-      setSyncBadge('err', '☁️ تعذر السحب');
-      if (manualAlert) alert('❌ تعذر الاتصال بـ GitHub Gist. تأكد من صحة Token و Gist ID.');
+      const errDetail = e && e.message ? e.message : 'Network/CORS';
+      setSyncBadge('err', `☁️ تعذر السحب (${errDetail})`);
+      if (manualAlert) alert(`❌ تعذر الاتصال بـ GitHub Gist (${errDetail}). تأكد من صلاحية التوكن (gist) ومعرّف Gist ID.`);
       return false;
     }
   }
@@ -2747,7 +2707,7 @@
       return;
     }
     const ok = await sendTelegramMessage(
-      `🔥 <b>متتبع التدفئة الذكي V12</b>
+      `🔥 <b>متتبع التدفئة الذكي V13</b>
 ✅ تم ربط إشعارات تيليغرام بنجاح!
 📍 الموقع النشط: <b>${LOCATIONS[state.currentLoc].name}</b>`
     );
