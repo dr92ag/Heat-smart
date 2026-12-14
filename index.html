@@ -2,8 +2,9 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>متتبع التدفئة الذكي V13 - طرطوس / رأس الكتان</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#090e1a">
+<title>متتبع التدفئة الذكي V14 - طرطوس / رأس الكتان</title>
 
 <!-- =====================================================================
      [SECTION 1: STYLES, THEME & CIRCULAR GAUGES]
@@ -164,7 +165,7 @@
      ===================================================================== -->
 <header>
   <div class="header-top">
-    <h1>🔥 متتبع التدفئة V13</h1>
+    <h1>🔥 متتبع التدفئة V14</h1>
     <div style="display:flex; gap:5px; align-items:center;">
       <span class="sync-pill" id="cloudSyncBadge" onclick="syncPullFromGist(true)" title="اضغط للمزامنة الآن">☁️ محلي</span>
       <span class="weather-pill" id="headerWeather">الطقس...</span>
@@ -413,7 +414,7 @@
     <div class="card">
       <div class="card-title">
         <span>⚡ التقنين وجدول الأسبوع (<span id="fcLocName">طرطوس</span>)</span>
-        <span style="font-size:0.7rem; color:var(--muted);">اضغط على أي يوم لتبديل القرية/العطلة</span>
+        <span style="font-size:0.7rem; color:var(--muted);">اضغط على اليوم للتبديل بين القرية وطرطوس • 🏖️ لتعليم عطلة</span>
       </div>
       <div class="grid-3">
         <div class="stat-box">
@@ -812,10 +813,162 @@
 
   const DAYS_AR = ['أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت'];
 
-  // استيراد تلقائي من V5 إذا كانت موجودة
-  const legacyData = JSON.parse(localStorage.getItem('heatSmartV12') || localStorage.getItem('heatSmartV11') || localStorage.getItem('heatSmartV10') || localStorage.getItem('heatSmartV7') || localStorage.getItem('heatSmartV6') || localStorage.getItem('heatSmartV5') || 'null');
+  /* =====================================================================
+     [SECTION 8B: V14 - SAFE DATA LAYER]
+     التحقق من البيانات وتطبيعها وترحيل النسخ القديمة.
+     السبب: سطر واحد تالف في localStorage كان يُسقِط التطبيق كاملاً (شاشة بيضاء)،
+     والاستيراد كان يثق بأي JSON دون التحقق من الحقول.
+     ===================================================================== */
+  const STORAGE_KEY = 'heatSmartV14';
+  const LEGACY_KEYS = ['heatSmartV13', 'heatSmartV12', 'heatSmartV11', 'heatSmartV10',
+                       'heatSmartV7', 'heatSmartV6', 'heatSmartV5'];
+  let staleSessionDropped = false;
 
-  let state = JSON.parse(localStorage.getItem('heatSmartV13')) || legacyData || {
+  function safeParse(key, fallback = null) {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
+    } catch (e) {
+      console.warn('تجاهُل بيانات تالفة في', key);
+      return fallback;
+    }
+  }
+
+  function isValidDateStr(s) { return typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s); }
+
+  // تاريخ محلي حقيقي — يمنع تفسير YYYY-MM-DD كـ UTC (يزيح يوم الأسبوع غرب غرينتش)
+  function parseLocalDate(s) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || ''));
+    return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date(NaN);
+  }
+
+  // معرّفات لا تتكرر (Date.now وحدها قد تتكرر في نفس الميلي ثانية)
+  let _logIdSeq = 0;
+  function nextLogId() {
+    _logIdSeq = (_logIdSeq + 1) % 1000;
+    return Date.now() * 1000 + _logIdSeq;
+  }
+
+  function defaultSettings() { return { ...DEFAULT_STATE_RAW.settings }; }
+
+  function defaultState() {
+    return {
+      currentLoc: 'tartus', villageDates: {}, holidaysDates: {}, logs: [],
+      gasUsedGrams: 0, gasHistory: [], deletedLogIds: {}, dailyForecastHistory: {},
+      currentGasStartDate: getFormattedDate(-5), activeSession: null, lastUpdatedMs: 0,
+      settings: defaultSettings()
+    };
+  }
+
+  const NUMERIC_SETTING_KEYS = ['baseKwh', 'tier1Price', 'tier2Price', 'gasPrice', 'gasDelivery',
+    'gasWeight', 'gasAlertPct', 'gasHighGrams', 'gasLowPct', 'elecCandleW', 'elecTurboW',
+    'sharedCandleW', 'mazutPrice', 'mazutTankLiters', 'mazutTankHours', 'onHours', 'offHours',
+    'preCutoffMins'];
+  const TIME_SETTING_KEYS = ['activeStart', 'activeEnd', 'nextOnTime', 'workdayAutoOffTime'];
+
+  function normalizeSettings(raw) {
+    const d = defaultSettings();
+    const out = { ...d, ...(raw && typeof raw === 'object' ? raw : {}) };
+    NUMERIC_SETTING_KEYS.forEach(k => {
+      const v = Number(out[k]);
+      out[k] = Number.isFinite(v) ? v : d[k];
+    });
+    TIME_SETTING_KEYS.forEach(k => {
+      if (!/^\d{1,2}:\d{2}$/.test(String(out[k] || ''))) out[k] = d[k];
+    });
+    if (!isValidDateStr(out.cycleStartDate)) out.cycleStartDate = d.cycleStartDate;
+    const cleanDays = arr => Array.isArray(arr)
+      ? Array.from(new Set(arr.map(Number).filter(n => Number.isInteger(n) && n >= 0 && n <= 6)))
+      : [];
+    out.holidayDays = cleanDays(out.holidayDays);
+    out.villageDays = cleanDays(out.villageDays);
+    out.hasAC = !!out.hasAC;
+    return out;
+  }
+
+  function normalizeLog(raw) {
+    if (!raw || typeof raw !== 'object' || !isValidDateStr(raw.date)) return null;
+    const mins = Math.round(Number(raw.mins) || 0);
+    if (!(mins > 0)) return null;
+    const num = v => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
+    const kwh = num(raw.kwh), gasG = num(raw.gasG), mazutL = num(raw.mazutL);
+    const elecCost = num(raw.elecCost), gasCost = num(raw.gasCost), mazutCost = num(raw.mazutCost);
+    const cost = raw.cost === undefined
+      ? Number((elecCost + gasCost + mazutCost).toFixed(2))
+      : num(raw.cost);
+    const id = Number(raw.id);
+    return {
+      id: id > 0 ? id : nextLogId(),
+      loc: raw.loc === 'village' ? 'village' : 'tartus',
+      date: raw.date,
+      hour: Number.isFinite(Number(raw.hour)) ? Number(raw.hour) : 0,
+      heater: typeof raw.heater === 'string' && raw.heater ? raw.heater : 'elec_750',
+      mins: Math.min(mins, 1440), kwh, gasG, mazutL, elecCost, gasCost, mazutCost, cost
+    };
+  }
+
+  function normalizeSession(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const start = Number(raw.startTimeMs);
+    const now = Date.now();
+    if (!Number.isFinite(start) || start <= 0) return null;
+    if (start > now + 5 * 60 * 1000) return null;
+    // جلسة مهجورة منذ أكثر من 24 ساعة: تجاهلها بدل احتساب مدة غير واقعية
+    if (now - start > 24 * 60 * 60 * 1000) { staleSessionDropped = true; return null; }
+    const cut = Number(raw.expectedCutoffMs);
+    return {
+      heater: typeof raw.heater === 'string' && raw.heater ? raw.heater : 'elec_750',
+      loc: raw.loc === 'village' ? 'village' : 'tartus',
+      startTimeMs: start,
+      expectedCutoffMs: Number.isFinite(cut) && cut > 0 ? cut : null,
+      isElectric: !!raw.isElectric
+    };
+  }
+
+  function normalizeState(raw) {
+    const base = defaultState();
+    if (!raw || typeof raw !== 'object') return base;
+    const s = { ...base, ...raw };
+    s.settings = normalizeSettings(raw.settings);
+    const seenIds = new Set();
+    const logs = [];
+    (Array.isArray(raw.logs) ? raw.logs : []).forEach(item => {
+      const l = normalizeLog(item);
+      if (!l || seenIds.has(l.id)) return;
+      seenIds.add(l.id);
+      logs.push(l);
+    });
+    s.logs = logs;
+    s.gasHistory = (Array.isArray(raw.gasHistory) ? raw.gasHistory : [])
+      .filter(g => g && isValidDateStr(g.date))
+      .map(g => ({ date: g.date, totalCost: Number(g.totalCost) || 0 }));
+    const asObj = v => (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
+    s.villageDates = asObj(raw.villageDates);
+    s.holidaysDates = asObj(raw.holidaysDates);
+    s.deletedLogIds = asObj(raw.deletedLogIds);
+    s.dailyForecastHistory = asObj(raw.dailyForecastHistory);
+    s.currentLoc = raw.currentLoc === 'village' ? 'village' : 'tartus';
+    s.gasUsedGrams = Math.max(0, Number(raw.gasUsedGrams) || 0);
+    s.currentGasStartDate = isValidDateStr(raw.currentGasStartDate)
+      ? raw.currentGasStartDate
+      : base.currentGasStartDate;
+    s.activeSession = normalizeSession(raw.activeSession);
+    s.gasSwapHour = Number.isFinite(Number(raw.gasSwapHour)) ? Number(raw.gasSwapHour) : null;
+    s.lastUpdatedMs = Number(raw.lastUpdatedMs) || 0;
+    return s;
+  }
+
+  function bootState(fallbackRaw) {
+    const current = safeParse(STORAGE_KEY);
+    if (current) return normalizeState(current);
+    for (const key of LEGACY_KEYS) {
+      const legacy = safeParse(key);
+      if (legacy && legacy.settings && Array.isArray(legacy.logs)) return normalizeState(legacy);
+    }
+    return normalizeState(fallbackRaw);
+  }
+
+  const DEFAULT_STATE_RAW = {
     currentLoc: 'tartus',
     villageDates: {},
     holidaysDates: {},
@@ -849,20 +1002,44 @@
       villageDays: []
     }
   };
-  if (!state.settings.activeStart) state.settings.activeStart = '14:00';
-  if (!state.settings.workdayAutoOffTime) state.settings.workdayAutoOffTime = '09:30';
-  if (!state.currentGasStartDate) state.currentGasStartDate = getFormattedDate(-5);
-  if (!state.dailyForecastHistory) state.dailyForecastHistory = {};
-  if (state.activeSession === undefined) state.activeSession = null;
+  let state = bootState(DEFAULT_STATE_RAW);
 
   let weatherCache = { tartus: null, village: null };
 
-  function saveState(skipCloudPush = false) {
-    state.lastUpdatedMs = Date.now();
-    localStorage.setItem('heatSmartV13', JSON.stringify(state));
-    if (!skipCloudPush) {
-      scheduleCloudPush();
+  /* =====================================================================
+     [SECTION 8C: V14 - CACHES & SAFE SAVE]
+     كل الحسابات الثقيلة كانت تُعاد كل ثانية: خريطة الأجهزة، إجمالي ك.و.س،
+     والملف المتعلَّم (فرز كل السجلات). الذاكرة المؤقتة تُبطَل عند كل حفظ.
+     ===================================================================== */
+  let _dataVersion = 1;
+  let _heatersCache = null;
+  let _cycleKwhCache = null;
+  const _profileCache = new Map();
+  let _cycleRollNotice = null;
+  let _storageWarned = false;
+
+  function invalidateCaches() {
+    _heatersCache = null;
+    _cycleKwhCache = null;
+    _profileCache.clear();
+  }
+
+  function notifyStorageFull() {
+    if (_storageWarned) return;
+    _storageWarned = true;
+    alert('⚠️ تعذّر الحفظ المحلي (غالباً امتلأت مساحة المتصفح). صدّر نسخة JSON احتياطية واحذف سجلات قديمة.');
+  }
+
+  function saveState(skipCloudPush = false, preserveTimestamp = false) {
+    if (!preserveTimestamp) state.lastUpdatedMs = Date.now();
+    _dataVersion++;
+    invalidateCaches();
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch (e) {
+      notifyStorageFull();
     }
+    if (!skipCloudPush) scheduleCloudPush();
   }
 
   function formatLocalDateObj(d) {
@@ -924,9 +1101,11 @@
   function importJSONFile(event) {
     const file = event.target.files[0];
     if (!file) return;
+    const inputEl = event.target;
     const reader = new FileReader();
     reader.onload = function(e) {
       applyRestoredJson(e.target.result);
+      inputEl.value = '';
     };
     reader.readAsText(file);
   }
@@ -942,24 +1121,36 @@
   }
 
   function applyRestoredJson(jsonStr) {
+    let parsed;
     try {
-      const parsed = JSON.parse(jsonStr);
-      if (!parsed || !parsed.settings || !Array.isArray(parsed.logs)) {
-        throw new Error('تنسيق غير صالح');
-      }
-      state = parsed;
-      saveState();
-      loadSettingsUI();
-      updateLocationUI();
-      populateHeaterDropdown();
-      renderAll();
-      alert('✅ تم استعادة جميع السجلات والإعدادات بنجاح!');
+      parsed = JSON.parse(jsonStr);
     } catch (err) {
-      alert('❌ الملف أو النص غير صالح للاستعادة.');
+      alert('❌ النص ليس JSON صالحاً.');
+      return;
     }
+    if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.logs)) {
+      alert('❌ تنسيق غير صالح: يجب أن يحتوي الملف على مصفوفة السجلات logs.');
+      return;
+    }
+    if (state.logs.length > 0 && !confirm(`سيتم استبدال ${state.logs.length} جلسة محلية بالنسخة المستوردة (${parsed.logs.length} جلسة). متابعة؟`)) {
+      return;
+    }
+    // V14: تطبيع كامل قبل الاستبدال — لا نثق بأي حقل قادم من الملف
+    state = normalizeState(parsed);
+    recomputeGasUsed();
+    ensureCycleCurrent();
+    saveState();
+    loadSettingsUI();
+    updateLocationUI();
+    populateHeaterDropdown();
+    renderAll();
+    updateLiveSessionUI();
+    alert(`✅ تمت الاستعادة: ${state.logs.length} جلسة، ${state.gasHistory.length} سجل غاز.`);
   }
 
   function getHeatersMap() {
+    if (_heatersCache) return _heatersCache;
+
     const gasHighG = parseFloat(state.settings.gasHighGrams) || 270;
     const lowRatio = (parseFloat(state.settings.gasLowPct) || 50) / 100;
     const eW = parseFloat(state.settings.elecCandleW) || 750;
@@ -990,6 +1181,7 @@
       map.ac_2a = { name: 'مكيف إنفرتر (2A ~440W)', kw: 0.44, gasG: 0, mazutL: 0, loc: 'tartus' };
       map.ac_3a = { name: 'مكيف إنفرتر (3A ~660W)', kw: 0.66, gasG: 0, mazutL: 0, loc: 'tartus' };
     }
+    _heatersCache = map;
     return map;
   }
 
@@ -998,12 +1190,12 @@
      ===================================================================== */
   function isHolidayDate(dateStr) {
     if (state.holidaysDates[dateStr] !== undefined) return state.holidaysDates[dateStr];
-    return (state.settings.holidayDays || []).includes(new Date(dateStr).getDay());
+    return (state.settings.holidayDays || []).includes(parseLocalDate(dateStr).getDay());
   }
 
   function isVillageDate(dateStr) {
     if (state.villageDates[dateStr] !== undefined) return state.villageDates[dateStr];
-    return (state.settings.villageDays || []).includes(new Date(dateStr).getDay());
+    return (state.settings.villageDays || []).includes(parseLocalDate(dateStr).getDay());
   }
 
   // محرك التقنين الذكي: يحسب الحالة اللحظية + ساعات الوصل الفعلية ضمن نافذة التدفئة الفعالة فقط
@@ -1037,17 +1229,10 @@
 
     // حساب الساعات والوصل الفعلي ضمن نافذة التدفئة الفعالة (حتى لو امتدت بعد منتصف الليل)
     const slots = [];
-    let totalOn24 = 0;
     let effectiveOnMins = 0;
     let effectiveTotalMins = Math.max(60, actEndMins - actStartMins);
     let remEffectiveTotalMins = 0;
     let remEffectiveOnMins = 0;
-
-    for (let m = 0; m < 1440; m += 15) {
-      let diff = (m - refMins) % cycleMins;
-      if (diff < 0) diff += cycleMins;
-      if (diff < onMins) totalOn24 += 0.25;
-    }
 
     for (let m = actStartMins; m < actEndMins; m += 15) {
       const modM = m % 1440;
@@ -1078,7 +1263,6 @@
 
     return {
       slots,
-      totalOn24,
       isPowerOnNow,
       minsUntilChange,
       dutyCycleRatio,
@@ -1112,6 +1296,10 @@
   }
 
   function getLearnedProfile(dayOfWeek, loc = 'tartus') {
+    const cacheKey = `${dayOfWeek}|${loc}|${_dataVersion}`;
+    const cachedProfile = _profileCache.get(cacheKey);
+    if (cachedProfile) return cachedProfile;
+
     const locLogs = state.logs.filter(l => (l.loc || 'tartus') === loc);
     const heaters = getHeatersMap();
 
@@ -1133,9 +1321,11 @@
     }
 
     if (locLogs.length === 0) {
-      return loc === 'village'
+      const emptyProfile = loc === 'village'
         ? { avgMins: 300, confidence: 'ابتدائي (بانتظار أول جلسة)', prefElecKey, prefGasKey, learnedDays: 0 }
         : { avgMins: 240, confidence: 'ابتدائي (بانتظار أول جلسة)', prefElecKey, prefGasKey, learnedDays: 0 };
+      _profileCache.set(cacheKey, emptyProfile);
+      return emptyProfile;
     }
 
     // تجميع الدقائق لكل يوم مسجل فعلياً (يتعلم من كل يوم جديد فوراً)
@@ -1156,7 +1346,7 @@
     const overallWeightedAvg = weightedSum / weightTotal;
 
     // دمج مع متوسط نفس يوم الأسبوع إذا توفر
-    const sameDayDates = allDates.filter(d => new Date(d).getDay() === dayOfWeek);
+    const sameDayDates = allDates.filter(d => parseLocalDate(d).getDay() === dayOfWeek);
     let finalAvgMins = overallWeightedAvg;
     let confLabel = `متعلَّم من ${learnedDays} ${learnedDays === 1 ? 'يوم' : 'أيام'}`;
     if (sameDayDates.length >= 1) {
@@ -1165,13 +1355,15 @@
       confLabel = `متعلَّم (${learnedDays} يوم | ${DAYS_AR[dayOfWeek]})`;
     }
 
-    return {
+    const result = {
       avgMins: Math.max(60, finalAvgMins),
       confidence: confLabel,
       prefElecKey,
       prefGasKey,
       learnedDays
     };
+    _profileCache.set(cacheKey, result);
+    return result;
   }
 
   function updateLiveClockAndRemaining() {
@@ -1274,11 +1466,52 @@
   }
 
   function getTotalCycleKwh() {
-    return (parseFloat(state.settings.baseKwh) || 0) + getHeaterElecKwhInCycle();
+    if (_cycleKwhCache === null) {
+      _cycleKwhCache = (parseFloat(state.settings.baseKwh) || 0) + getHeaterElecKwhInCycle();
+    }
+    return _cycleKwhCache;
   }
 
   function getCurrentKwhRate() {
     return getTotalCycleKwh() >= 300 ? parseFloat(state.settings.tier2Price) : parseFloat(state.settings.tier1Price);
+  }
+
+  // V14: دورة العداد (60 يوماً) تُدوَّر تلقائياً بدل البقاء على تاريخ قديم إلى الأبد
+  function ensureCycleCurrent() {
+    let start = parseLocalDate(state.settings.cycleStartDate);
+    if (isNaN(start.getTime())) return false;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    let rolled = 0;
+    for (let guard = 0; guard < 60; guard++) {
+      const end = new Date(start);
+      end.setDate(end.getDate() + 60);
+      if (end > today) break;
+      start = end;
+      rolled++;
+    }
+    if (rolled === 0) return false;
+    const oldStart = state.settings.cycleStartDate;
+    state.settings.cycleStartDate = formatLocalDateObj(start);
+    _cycleRollNotice = `تم تدوير دورة العداد تلقائياً من ${oldStart} إلى ${state.settings.cycleStartDate} (كل 60 يوماً).`;
+    invalidateCaches();
+    return true;
+  }
+
+  // V14: رصيد الغاز يُحسب من السجلات نفسها (لا يتراكم خطأ تقريب مع التعديل والحذف)
+  function recomputeGasUsed() {
+    const start = isValidDateStr(state.currentGasStartDate) ? state.currentGasStartDate : '0000-01-01';
+    let used = 0;
+    state.logs.forEach(l => {
+      const date = l.date || '';
+      const grams = Number(l.gasG) || 0;
+      if (!grams) return;
+      if (date > start) used += grams;
+      // سجلات يوم تبديل الجرة تُحتسب فقط بعد ساعة التبديل
+      else if (date === start && (state.gasSwapHour === null || (Number(l.hour) || 0) >= state.gasSwapHour)) used += grams;
+    });
+    state.gasUsedGrams = used;
+    return used;
   }
 
   function calcUsage(heaterKey, mins, forceRate = null) {
@@ -1334,7 +1567,14 @@
     document.getElementById('gaugeElecFoot').textContent = `المدفأة وحدها: ${heaterKwh.toFixed(1)} ك.و`;
 
     const totalGasG = (parseFloat(state.settings.gasWeight) || 10) * 1000;
-    const remGasG = Math.max(0, totalGasG - state.gasUsedGrams);
+    // V14: احتساب استهلاك الجلسة الجارية لحظياً حتى تتحرك مؤشرة الغاز أثناء التشغيل
+    let gasUsedEffective = Number(state.gasUsedGrams) || 0;
+    if (state.activeSession) {
+      const liveMins = Math.max(0, (Date.now() - state.activeSession.startTimeMs) / 60000);
+      const liveUsage = calcUsage(state.activeSession.heater, liveMins);
+      gasUsedEffective += liveUsage.gasG || 0;
+    }
+    const remGasG = Math.max(0, totalGasG - gasUsedEffective);
     const gasPct = remGasG / totalGasG;
     const gasRing = document.getElementById('gaugeGasRing');
     gasRing.style.strokeDashoffset = circumference * (1 - gasPct);
@@ -1379,8 +1619,8 @@
     saveState();
     updateLocationUI();
     populateHeaterDropdown();
-    fetchWeather(loc);
     renderAll();
+    fetchWeather(loc).then(() => renderAll());
   }
 
   function updateLocationUI() {
@@ -1534,6 +1774,10 @@
 
   function saveLog() {
     const date = document.getElementById('logDate').value;
+    if (!isValidDateStr(date)) {
+      alert('⚠️ اختر تاريخاً صحيحاً للجلسة أولاً.');
+      return;
+    }
     const heater = document.getElementById('logHeater').value;
     const heaters = getHeatersMap();
     const rat = getRationingSchedule();
@@ -1547,7 +1791,7 @@
     const now = new Date();
 
     state.logs.unshift({
-      id: Date.now(),
+      id: nextLogId(),
       loc: state.currentLoc,
       date,
       hour: now.getHours(),
@@ -1555,7 +1799,7 @@
       mins,
       ...usage
     });
-    state.gasUsedGrams += usage.gasG;
+    recomputeGasUsed();
     saveState();
     renderAll();
     alert('✅ تم تسجيل الجلسة وحفظها في الذاكرة المحلية!');
@@ -1600,8 +1844,6 @@
     const newMins = Math.max(1, parseInt(document.getElementById('editLogMins').value) || oldLog.mins);
 
     const newUsage = calcUsage(newHeater, newMins);
-    // تعديل رصيد جرة الغاز بدقة
-    state.gasUsedGrams = Math.max(0, state.gasUsedGrams - (oldLog.gasG || 0) + (newUsage.gasG || 0));
 
     state.logs[idx] = {
       ...oldLog,
@@ -1611,6 +1853,8 @@
       mins: newMins,
       ...newUsage
     };
+    // V14: رصيد الغاز يُعاد حسابه من السجلات بدل الجمع والطرح اليدوي (كان يتراكم خطأ)
+    recomputeGasUsed();
 
     saveState();
     closeEditModal();
@@ -1619,12 +1863,15 @@
 
   function deleteLog(id) {
     const idx = state.logs.findIndex(l => l.id === id);
-    if (idx > -1) {
-      state.gasUsedGrams = Math.max(0, state.gasUsedGrams - (state.logs[idx].gasG || 0));
-      state.logs.splice(idx, 1);
-      saveState();
-      renderAll();
-    }
+    if (idx === -1) return;
+    if (!confirm('حذف هذه الجلسة نهائياً؟')) return;
+    const [removed] = state.logs.splice(idx, 1);
+    // أثر الحذف (tombstone) حتى لا تعيده المزامنة من جهاز آخر
+    state.deletedLogIds = state.deletedLogIds || {};
+    state.deletedLogIds[removed.id] = Date.now();
+    recomputeGasUsed();
+    saveState();
+    renderAll();
   }
 
   function renderLogs() {
@@ -1663,8 +1910,10 @@
     const metric = document.getElementById('seasonMetricSelect')?.value || 'cost';
     if (!chartBox) return;
 
-    // أشهر موسم التدفئة (تشرين الثاني -> نيسان) بناءً على سنة بداية الدورة
-    const startYear = parseInt((state.settings.cycleStartDate || '2026-11-18').slice(0, 4)) || 2026;
+    // V14: موسم التدفئة يُشتق من الشهر الحالي (أيلول وما بعده = موسم جديد)
+    // لأن تاريخ دورة العداد صار يُدوَّر تلقائياً ولا يصلح كمرجع للموسم
+    const seasonNow = new Date();
+    const startYear = seasonNow.getMonth() >= 8 ? seasonNow.getFullYear() : seasonNow.getFullYear() - 1;
     const seasonMonths = [
       { ym: `${startYear}-11`, label: 'تشرين2', days: 30, coldFactor: 0.75 },
       { ym: `${startYear}-12`, label: 'كانون1', days: 31, coldFactor: 1.00 },
@@ -1678,20 +1927,24 @@
     const rat = getRationingSchedule();
     const prof = getLearnedProfile(new Date().getDay(), state.currentLoc);
     const baseDailyMins = prof.avgMins;
-    const elecMinsDay = Math.round(baseDailyMins * Math.min(0.8, rat.effectiveElecRatio * 1.25));
-    const gasMinsDay = Math.max(0, baseDailyMins - elecMinsDay);
+    const isVillageChart = state.currentLoc === 'village';
+    // V14: توقع القرية مبني على المازوت، وتوقع طرطوس على الكهرباء + الغاز (كانا مختلطين)
+    const elecMinsDay = isVillageChart ? 0 : Math.round(baseDailyMins * Math.min(0.8, rat.effectiveElecRatio * 1.25));
+    const gasMinsDay = isVillageChart ? 0 : Math.max(0, baseDailyMins - elecMinsDay);
     const uElecDay = calcUsage(prof.prefElecKey, elecMinsDay);
     const uGasDay = calcUsage(prof.prefGasKey, gasMinsDay);
-    const baseDailyCost = uElecDay.cost + uGasDay.cost;
-    const baseDailyKwh = uElecDay.kwh;
-    const baseDailyGasKg = uGasDay.gasG / 1000;
+    const uMazutDay = calcUsage('mazut_std', isVillageChart ? baseDailyMins : 0);
+    const baseDailyCost = isVillageChart ? uMazutDay.cost : (uElecDay.cost + uGasDay.cost);
+    const baseDailyKwh = isVillageChart ? 0 : uElecDay.kwh;
+    const baseDailyGasKg = isVillageChart ? 0 : uGasDay.gasG / 1000;
 
     let maxVal = 1;
     let totalSeasonExp = 0;
     let totalSeasonAct = 0;
 
     const rows = seasonMonths.map(m => {
-      const mLogs = state.logs.filter(l => (l.date || '').startsWith(m.ym));
+      // V14: فلترة الموقع — الفعلي كان يجمع طرطوس والقرية معاً بينما التوقع لموقع واحد
+      const mLogs = state.logs.filter(l => (l.date || '').startsWith(m.ym) && (l.loc || 'tartus') === state.currentLoc);
       let actVal = 0, expVal = 0;
       const todayStr = getFormattedDate(0);
       const curYm = todayStr.slice(0, 7);
@@ -1739,7 +1992,7 @@
     }).join('');
 
     if (summaryEl) {
-      summaryEl.innerHTML = `📌 إجمالي الموسم الكامل (${startYear}/${startYear + 1}): المتوقع <b>${Math.round(totalSeasonExp)} ${unitLabel}</b> مقابل الفعلي المسجّل حتى الآن <b>${Math.round(totalSeasonAct)} ${unitLabel}</b>.`;
+      summaryEl.innerHTML = `📍 الموقع: <b>${LOCATIONS[state.currentLoc].name}</b> — إجمالي الموسم (${startYear}/${startYear + 1}): المتوقع <b>${Math.round(totalSeasonExp)} ${unitLabel}</b> مقابل الفعلي المسجّل حتى الآن <b>${Math.round(totalSeasonAct)} ${unitLabel}</b>.`;
     }
   }
 
@@ -1947,6 +2200,7 @@
             <div>
               <strong>${dayName}</strong> <span style="color:var(--green); font-size:0.72rem;">🌿 رأس الكتان (مازوت)</span>
               <div style="font-size:0.72rem; color:var(--muted);">🌡️ صغرى ${minT}° • ${uMazut.mazutL.toFixed(2)} ل مازوت (طرطوس 0)</div>
+              <button type="button" class="btn-chip" style="margin-top:3px; padding:2px 6px; font-size:0.64rem;" onclick="event.stopPropagation(); quickToggleHolidayInForecast('${dStr}')">${dHol ? '🏖️ عطلة ✔' : '🏖️ عطلة'}</button>
             </div>
             <div style="text-align:left;"><strong style="color:var(--green);">${uMazut.cost.toFixed(1)} ل.س</strong></div>
           </div>`;
@@ -1978,6 +2232,7 @@
           <div>
             <strong>${dayName}</strong> ${dHol ? '<span style="color:var(--blue);font-size:0.7rem;">(عطلة)</span>' : ''}
             <div style="font-size:0.72rem; color:var(--muted);">🌡️ صغرى ${minT}° • ${(adjMins/60).toFixed(1)} س</div>
+            <button type="button" class="btn-chip" style="margin-top:3px; padding:2px 6px; font-size:0.64rem;" onclick="event.stopPropagation(); quickToggleHolidayInForecast('${dStr}')">${dHol ? '🏖️ عطلة ✔' : '🏖️ عطلة'}</button>
           </div>
           <div style="text-align:left;">
             <strong style="color:var(--accent);">${totalDayCost.toFixed(1)} ل.س</strong>
@@ -2005,6 +2260,14 @@
 
   function quickToggleDayInForecast(dStr) {
     state.villageDates[dStr] = !isVillageDate(dStr);
+    saveState();
+    onDateChange();
+    renderForecast();
+  }
+
+  // V14: البطاقة كانت تَعِد بتبديل «القرية/العطلة» لكنها تبدّل القرية فقط
+  function quickToggleHolidayInForecast(dStr) {
+    state.holidaysDates[dStr] = !isHolidayDate(dStr);
     saveState();
     onDateChange();
     renderForecast();
@@ -2083,8 +2346,10 @@
 
     state.gasUsedGrams = 0;
     state.currentGasStartDate = getFormattedDate(0);
+    state.gasSwapHour = new Date().getHours();
     if (!state.gasHistory) state.gasHistory = [];
     state.gasHistory.unshift({ date: getFormattedDate(0), totalCost: total });
+    recomputeGasUsed();
     saveState();
     renderAll();
     if (calibrationMsg) alert('✅ تم تسجيل الجرة الجديدة!' + calibrationMsg);
@@ -2231,12 +2496,26 @@
     try {
       const { lat, lon } = LOCATIONS[loc];
       const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m&daily=temperature_2m_min&timezone=auto`);
-      weatherCache[loc] = await res.json();
-      updateWeatherHeader();
-      renderAll();
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const json = await res.json();
+      weatherCache[loc] = { ...json, _fetchedAt: Date.now() };
     } catch (e) {
-      updateWeatherHeader();
+      if (weatherCache[loc]) weatherCache[loc]._failedAt = Date.now();
     }
+    updateWeatherHeader();
+    return weatherCache[loc];
+  }
+
+  // V14: كان الطقس يُجلب مرة واحدة عند الإقلاع فقط، فيبقى قديماً في تبويب مفتوح
+  const WEATHER_TTL_MS = 30 * 60 * 1000;
+  function refreshWeatherIfStale(force = false) {
+    ['tartus', 'village'].forEach(loc => {
+      const cached = weatherCache[loc];
+      const stale = force || !cached || !cached._fetchedAt || (Date.now() - cached._fetchedAt) > WEATHER_TTL_MS;
+      if (stale) {
+        fetchWeather(loc).then(() => renderAll()).catch(() => {});
+      }
+    });
   }
 
   function renderAll() {
@@ -2315,7 +2594,7 @@
     const startObj = new Date(state.activeSession.startTimeMs);
 
     state.logs.unshift({
-      id: Date.now(),
+      id: nextLogId(),
       loc: loc,
       date: formatLocalDateObj(startObj),
       hour: startObj.getHours(),
@@ -2323,7 +2602,7 @@
       mins: elapsedMins,
       ...usage
     });
-    state.gasUsedGrams += usage.gasG;
+    recomputeGasUsed();
     state.activeSession = null;
     saveState();
     renderAll();
