@@ -4,9 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#090e1a">
-<title>متتبع التدفئة الذكي V1.5 - طرطوس / رأس الكتان</title>
+<title>متتبع التدفئة الذكي V1.6 - طرطوس / رأس الكتان</title>
 <meta name="description" content="تطبيق ويب مستقل لتتبع وحساب تكاليف التدفئة المنزلية (كهرباء، غاز، مازوت) والتنبؤ الذكي للطقس والتقنين بين طرطوس ورأس الكتان.">
-<meta property="og:title" content="متتبع التدفئة الذكي V1.5">
+<meta property="og:title" content="متتبع التدفئة الذكي V1.6">
 <meta property="og:description" content="تطبيق ويب مستقل لتتبع وحساب تكاليف التدفئة المنزلية (كهرباء، غاز، مازوت) والتنبؤ الذكي للطقس والتقنين بين طرطوس ورأس الكتان.">
 <meta property="og:type" content="website">
 
@@ -164,7 +164,7 @@
   .quick-switch-wrap { background: rgba(15, 23, 42, 0.72); border: 1px solid var(--border); border-radius: 10px; padding: 8px; margin-bottom: 8px; }
   .quick-switch-title { font-size: 0.7rem; color: var(--muted); margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center; }
   .quick-switch-row { display: flex; flex-wrap: wrap; gap: 5px; }
-  .qs-btn { flex: 1 1 auto; min-width: 72px; padding: 7px 8px; font-size: 0.74rem; border-radius: 8px; background: var(--card2); color: var(--text); border: 1px solid var(--border); text-align: center; cursor: pointer; font-weight: 700; transition: 0.15s; }
+  .qs-btn { flex: 1 1 auto; min-width: 72px; padding: 6px 8px; font-size: 0.74rem; border-radius: 8px; background: var(--card2); color: var(--text); border: 1px solid var(--border); text-align: center; cursor: pointer; font-weight: 700; transition: 0.15s; }
   .qs-btn:hover { border-color: var(--blue); }
   .qs-btn.qs-active { background: rgba(16, 185, 129, 0.22); border-color: var(--green); color: #a7f3d0; }
   .qs-btn.qs-gas { border-color: rgba(249, 115, 22, 0.45); color: #fed7aa; }
@@ -172,7 +172,16 @@
   .qs-btn.qs-elec { border-color: rgba(56, 189, 248, 0.4); color: #bae6fd; }
   .qs-btn.qs-elec.qs-active { background: rgba(56, 189, 248, 0.25); border-color: var(--blue); color: #fff; }
   .qs-btn.qs-disabled { opacity: 0.42; cursor: not-allowed; }
+  .qs-btn.qs-cheapest { border-color: var(--green) !important; box-shadow: 0 0 0 1px rgba(16,185,129,0.28); }
+  .qs-sub { display: block; font-size: 0.61rem; font-weight: 500; opacity: 0.85; margin-top: 2px; }
+  .qs-badge { font-size: 0.56rem; background: var(--green); color: #000; padding: 1px 4px; border-radius: 4px; margin-right: 3px; font-weight: bold; }
   .live-toast { background: rgba(16, 185, 129, 0.15); border: 1px solid var(--green); color: #a7f3d0; font-size: 0.75rem; padding: 7px 10px; border-radius: 8px; margin-bottom: 8px; }
+  .live-chain-bar { background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.35); color: #bae6fd; font-size: 0.74rem; padding: 6px 10px; border-radius: 8px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px; }
+  .gas-safety-box { background: rgba(245, 158, 11, 0.11); border: 1px solid var(--yellow); border-radius: 10px; padding: 9px 10px; margin-bottom: 8px; font-size: 0.74rem; line-height: 1.5; color: #fef3c7; }
+  .gas-safety-box.danger { background: rgba(239, 68, 68, 0.15); border-color: var(--red); color: #fecaca; }
+  .time-fix-row { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+  .time-fix-btn { flex: 1 1 auto; background: var(--bg); color: var(--muted); border: 1px solid var(--border); padding: 5px 7px; font-size: 0.68rem; border-radius: 7px; }
+  .time-fix-btn:hover { color: var(--text); border-color: var(--blue); }
 
   /* Statistics Bars */
   .stat-bar-row { margin-bottom: 9px; }
@@ -190,7 +199,7 @@
      ===================================================================== -->
 <header>
   <div class="header-top">
-    <h1>🔥 متتبع التدفئة V1.5</h1>
+    <h1>🔥 متتبع التدفئة V1.6</h1>
     <div style="display:flex; gap:5px; align-items:center;">
       <span class="sync-pill" id="cloudSyncBadge" onclick="syncPullFromGist(true)" title="اضغط للمزامنة الآن">☁️ محلي</span>
       <span class="weather-pill" id="headerWeather">الطقس...</span>
@@ -248,7 +257,7 @@
       <!-- حالة الخمول (لا يوجد جهاز يعمل الآن) -->
       <div id="liveIdleView">
         <div style="display:flex; gap:6px; align-items:center; margin-bottom:6px;">
-          <select id="liveQuickDeviceSelect" style="flex:2; padding:8px; font-size:0.82rem;"></select>
+          <select id="liveQuickDeviceSelect" onchange="onQuickDeviceSelectChange()" style="flex:2; padding:8px; font-size:0.82rem;"></select>
           <button type="button" onclick="startLiveSession()" style="flex:1; background:var(--green); color:#000; padding:9px 10px; font-size:0.84rem; white-space:nowrap;">▶️ تشغيل الآن</button>
         </div>
         <div id="liveFastStartBar" class="quick-switch-row" style="margin-bottom:6px;"></div>
@@ -270,8 +279,14 @@
           </div>
         </div>
 
+        <!-- ملخص الجولة المتواصلة عند التبديل بين المراحل -->
+        <div id="liveChainSummary" class="live-chain-bar" style="display:none;"></div>
+
         <!-- شريط التبديل الفوري بضغطة واحدة (تخفيف / تقوية / تبديل وقود) -->
         <div id="liveQuickSwitchBar" class="quick-switch-wrap"></div>
+
+        <!-- تنبيهات الأمان العالمية أثناء تشغيل الغاز -->
+        <div id="liveGasSafetyBox" class="gas-safety-box" style="display:none;"></div>
 
         <!-- اختيار أي وضع آخر بدون نافذة منبثقة -->
         <div id="liveOtherSwitchBox" class="quick-switch-wrap" style="display:none; border-color:var(--blue);">
@@ -306,6 +321,13 @@
         <div class="grid-2" id="liveControlButtons" style="margin-top:6px;">
           <button type="button" onclick="stopAndSaveLiveSession()" style="background:var(--red); color:#fff; font-size:0.8rem; padding:8px;">⏹️ إيقاف وحفظ الجلسة</button>
           <button type="button" onclick="switchLiveDeviceMidSession()" style="background:var(--card2); color:var(--blue); border:1px solid var(--blue); font-size:0.8rem; padding:8px;">🔄 أوضاع أخرى</button>
+        </div>
+
+        <div class="time-fix-row" id="liveTimeFixRow">
+          <button type="button" class="time-fix-btn" onclick="adjustLiveStartTime(-15)">⏪ بدأت قبل 15د</button>
+          <button type="button" class="time-fix-btn" onclick="adjustLiveStartTime(-30)">⏪ بدأت قبل 30د</button>
+          <button type="button" class="time-fix-btn" id="btnStopMinus15" style="display:none;" onclick="stopWithOffsetMins(15)">⏹️ أُوقفت قبل 15د</button>
+          <button type="button" class="time-fix-btn" id="btnStopMinus30" style="display:none;" onclick="stopWithOffsetMins(30)">⏹️ أُوقفت قبل 30د</button>
         </div>
       </div>
     </div>
@@ -988,12 +1010,22 @@
     // جلسة مهجورة منذ أكثر من 24 ساعة: تجاهلها بدل احتساب مدة غير واقعية
     if (now - start > 24 * 60 * 60 * 1000) { staleSessionDropped = true; return null; }
     const cut = Number(raw.expectedCutoffMs);
+    const chainStart = Number(raw.chainStartMs);
+    const gasVentAnchor = Number(raw.gasVentAnchorMs);
     return {
       heater: typeof raw.heater === 'string' && raw.heater ? raw.heater : 'elec_750',
       loc: raw.loc === 'village' ? 'village' : 'tartus',
+      family: typeof raw.family === 'string' ? raw.family : null,
       startTimeMs: start,
       expectedCutoffMs: Number.isFinite(cut) && cut > 0 ? cut : null,
-      isElectric: !!raw.isElectric
+      isElectric: !!raw.isElectric,
+      chainStartMs: Number.isFinite(chainStart) && chainStart > 0 ? chainStart : start,
+      chainPriorMins: Math.max(0, Number(raw.chainPriorMins) || 0),
+      chainPriorCost: Math.max(0, Number(raw.chainPriorCost) || 0),
+      chainStage: Math.max(1, Number(raw.chainStage) || 1),
+      gasVentAnchorMs: Number.isFinite(gasVentAnchor) && gasVentAnchor > 0 ? gasVentAnchor : null,
+      gasWarn60Sent: !!raw.gasWarn60Sent,
+      gasWarn120Sent: !!raw.gasWarn120Sent
     };
   }
 
@@ -1842,6 +1874,17 @@
       html += `<div class="alert alert-danger">🛢️ <b>قرب انتهاء جرة الغاز:</b> المتبقي <b>${(remGasG/1000).toFixed(2)} كغ (${Math.round(gasPct*100)}%)</b> — يكفي ~<b>${estGasDays} يوم</b>. كلفة الجرة مع الديلفري: <b>${fullCost} ل.س</b>.</div>`;
     }
 
+    if (state.activeSession) {
+      const actDev = getHeatersMap()[state.activeSession.heater];
+      if (actDev && actDev.gasG > 0) {
+        const gasAnchor = state.activeSession.gasVentAnchorMs || state.activeSession.startTimeMs;
+        const contMins = Math.max(0, Math.floor((Date.now() - gasAnchor) / 60000));
+        if (contMins >= 90) {
+          html += `<div class="alert alert-danger">🌬️ <b>تنبيه أمان الغاز:</b> مضى <b>${contMins} دقيقة</b> على تشغيل الغاز دون تجديد التهوية؛ افتح نافذة 5 دقائق فوراً حسب الإرشادات العالمية.</div>`;
+        }
+      }
+    }
+
     alertsBox.innerHTML = html;
   }
 
@@ -2441,6 +2484,20 @@
       const roomVol = 5.5 * 4.5 * 3; // 74.25 م³
       const costPerM3Day = (avgDailyCost / roomVol).toFixed(2);
 
+      // حساب التوفير الفعلي بتخفيف العيار مقارنة بالعيار الأعلى لكل مدفأة
+      let savedVsHighCost = 0;
+      filtered.forEach(l => {
+        let highRef = null;
+        if (l.heater === 'elec_750' || l.heater === 'elec_1500') highRef = 'elec_2250';
+        else if (l.heater === 'shared_e400' || l.heater === 'shared_e800') highRef = 'shared_e1200';
+        else if (l.heater === 'gas_low') highRef = 'gas_high';
+        else if (l.heater === 'mazut_std' || l.heater === 'mazut_low') highRef = 'mazut_high';
+        if (highRef) {
+          const highCost = calcUsage(highRef, l.mins).cost;
+          if (highCost > (l.cost || 0)) savedVsHighCost += (highCost - (l.cost || 0));
+        }
+      });
+
       routineStatsBox.innerHTML = periodBarsHtml + `
         <div class="grid-2" style="margin-top:10px;">
           <div class="stat-box" style="padding:7px;">
@@ -2454,7 +2511,8 @@
         </div>
         <div style="margin-top:8px; font-size:0.73rem; line-height:1.6;">
           🔺 أعلى يوم: <b>${maxDay.date}</b> (${maxDay.cost.toFixed(1)} ل.س / ${(maxDay.mins/60).toFixed(1)} س) • 🔻 أوفر يوم: <b>${minDay.date}</b> (${minDay.cost.toFixed(1)} ل.س)<br>
-          🛢️ معدل عمر جرة الغاز بهذا النمط: <b>${estCylDays} يوم</b> • 📐 كلفة الغرفة المرجعية (${roomVol} م³): <b>${costPerM3Day} ل.س/م³ يومياً</b>
+          🛢️ معدل عمر جرة الغاز بهذا النمط: <b>${estCylDays} يوم</b> • 📐 كلفة الغرفة المرجعية (${roomVol} م³): <b>${costPerM3Day} ل.س/م³ يومياً</b><br>
+          💚 <b>التوفير الفعلي بتخفيف العيار:</b> وفّرت <b>${savedVsHighCost.toFixed(1)} ل.س</b> مقارنة بالتشغيل المستمر على العيار الأعلى.
         </div>`;
     }
 
@@ -2948,7 +3006,28 @@
     _liveToastTimer = setTimeout(() => { el.style.display = 'none'; }, 4500);
   }
 
-  function startLiveSession(forcedHeaterKey = null, silent = false) {
+  function getHeaterFamily(key) {
+    if (!key) return 'elec';
+    if (key.startsWith('shared_e') || key.startsWith('gas_')) return 'shared';
+    if (key.startsWith('ac_')) return 'ac';
+    if (key.startsWith('mazut_')) return 'village';
+    return 'elec';
+  }
+
+  function onQuickDeviceSelectChange() {
+    _lastFastControlSig = '';
+    renderLiveFastControls();
+  }
+
+  function switchActiveFamilyDisplay(fam) {
+    if (!state.activeSession) return;
+    state.activeSession.family = fam;
+    _lastFastControlSig = '';
+    saveState();
+    renderLiveFastControls();
+  }
+
+  function startLiveSession(forcedHeaterKey = null, silent = false, chainCarry = null) {
     const heaterKey = forcedHeaterKey || document.getElementById('liveQuickDeviceSelect').value;
     const heaters = getHeatersMap();
     const dev = heaters[heaterKey];
@@ -2960,24 +3039,40 @@
       return;
     }
     const nowMs = Date.now();
-    // إذا كان الجهاز كهربائياً والكهرباء واصلة الآن، نحدد موعد القطع المتوقع تلقائياً
     let expectedCutoffMs = null;
     if (dev.kw > 0 && state.currentLoc === 'tartus' && rat.isPowerOnNow) {
       expectedCutoffMs = nowMs + (rat.minsUntilChange * 60 * 1000);
     }
 
+    const family = chainCarry?.family || getHeaterFamily(heaterKey);
+    const isGas = dev.gasG > 0;
     state.activeSession = {
       heater: heaterKey,
       loc: state.currentLoc,
+      family,
       startTimeMs: nowMs,
-      expectedCutoffMs: expectedCutoffMs,
-      isElectric: dev.kw > 0
+      expectedCutoffMs,
+      isElectric: dev.kw > 0,
+      chainStartMs: chainCarry?.chainStartMs || nowMs,
+      chainPriorMins: chainCarry?.chainPriorMins || 0,
+      chainPriorCost: chainCarry?.chainPriorCost || 0,
+      chainStage: chainCarry?.chainStage || 1,
+      gasVentAnchorMs: isGas ? (chainCarry?.gasVentAnchorMs || nowMs) : null,
+      gasWarn60Sent: isGas ? !!chainCarry?.gasWarn60Sent : false,
+      gasWarn120Sent: isGas ? !!chainCarry?.gasWarn120Sent : false
     };
     cutoffAlertPlayed = false;
+    _lastFastControlSig = '';
     toggleOtherSwitchBox(false);
     saveState();
     updateLiveSessionUI();
-    if (!silent) showLiveToast(`▶️ بدأ التشغيل الحي: ${dev.name}`);
+    if (!silent) {
+      if (isGas) {
+        showLiveToast(`🔥 بدأ الغاز (${dev.name}) — تذكير أمان: أبقِ شِق تهوية 2–3 سم وأبعد المفروشات 1م.`);
+      } else {
+        showLiveToast(`▶️ بدأ التشغيل الحي: ${dev.name}`);
+      }
+    }
   }
 
   function finalizeActiveSession(customEndMs = null) {
@@ -3000,6 +3095,7 @@
     });
     recomputeGasUsed();
     state.activeSession = null;
+    _lastFastControlSig = '';
     saveState();
     renderAll();
     return { elapsedMins, usage, heater };
@@ -3012,6 +3108,54 @@
       showLiveToast(`✅ تم إيقاف وحفظ الجلسة: ${hName} (${res.elapsedMins} د — ${res.usage.cost.toFixed(2)} ل.س)`);
     }
     updateLiveSessionUI();
+  }
+
+  function adjustLiveStartTime(deltaMins) {
+    if (!state.activeSession) return;
+    const shiftMs = deltaMins * 60000;
+    const nowMs = Date.now();
+    const candidate = state.activeSession.startTimeMs + shiftMs;
+    if (candidate >= nowMs - 60000) return;
+    if (nowMs - candidate > 12 * 3600 * 1000) {
+      showLiveToast('⚠️ لا يمكن تقديم وقت البداية لأكثر من 12 ساعة.', true);
+      return;
+    }
+    state.activeSession.startTimeMs = candidate;
+    if (state.activeSession.chainStartMs && candidate < state.activeSession.chainStartMs) {
+      state.activeSession.chainStartMs = candidate;
+    }
+    if (state.activeSession.gasVentAnchorMs && candidate < state.activeSession.gasVentAnchorMs) {
+      state.activeSession.gasVentAnchorMs = candidate;
+    }
+    saveState();
+    updateLiveSessionUI();
+    showLiveToast(`⏪ تم تقديم بداية الجلسة ${Math.abs(deltaMins)} دقيقة لتعويض التأخير بالتشغيل.`);
+  }
+
+  function stopWithOffsetMins(offsetMins) {
+    if (!state.activeSession) return;
+    const endMs = Date.now() - (offsetMins * 60000);
+    if (endMs <= state.activeSession.startTimeMs + 30000) {
+      showLiveToast('⚠️ المدة المتبقية بعد الخصم صغيرة جداً؛ استخدم الإيقاف المباشر.', true);
+      return;
+    }
+    const res = finalizeActiveSession(endMs);
+    if (res) {
+      const hName = getHeatersMap()[res.heater]?.name || res.heater;
+      showLiveToast(`✅ حُفظت "${hName}" بانتهاء قبل ${offsetMins}د (${res.elapsedMins} د — ${res.usage.cost.toFixed(2)} ل.س)`);
+    }
+    updateLiveSessionUI();
+  }
+
+  function ackGasVentilation() {
+    if (!state.activeSession) return;
+    state.activeSession.gasVentAnchorMs = Date.now();
+    state.activeSession.gasWarn60Sent = false;
+    state.activeSession.gasWarn120Sent = false;
+    saveState();
+    updateGaugesAndAlerts();
+    updateLiveSessionUI();
+    showLiveToast('✅ ممتاز! تم تصفير عداد التهوية (60 دقيقة قادمة بأمان).');
   }
 
   function quickSwitchLiveDevice(newKey) {
@@ -3029,23 +3173,50 @@
       showLiveToast('🔌 الكهرباء مقطوعة حالياً! اضغط «وصلت الآن؟» لتفعيل أوضاع الكهرباء.', true);
       return;
     }
-    const elapsedMs = Date.now() - state.activeSession.startTimeMs;
+    const prior = state.activeSession;
+    const nextFamily = newKey.startsWith('gas_')
+      ? (prior.family || 'shared')
+      : getHeaterFamily(newKey);
+    const elapsedMs = Date.now() - prior.startTimeMs;
     if (elapsedMs < 15000) {
-      state.activeSession.heater = newKey;
-      state.activeSession.isElectric = newDev.kw > 0;
-      state.activeSession.expectedCutoffMs = (newDev.kw > 0 && loc === 'tartus' && rat.isPowerOnNow)
+      prior.heater = newKey;
+      prior.family = nextFamily;
+      prior.isElectric = newDev.kw > 0;
+      prior.expectedCutoffMs = (newDev.kw > 0 && loc === 'tartus' && rat.isPowerOnNow)
         ? Date.now() + (rat.minsUntilChange * 60 * 1000)
         : null;
+      if (newDev.gasG > 0 && !prior.gasVentAnchorMs) prior.gasVentAnchorMs = Date.now();
+      if (!(newDev.gasG > 0)) {
+        prior.gasVentAnchorMs = null;
+        prior.gasWarn60Sent = false;
+        prior.gasWarn120Sent = false;
+      }
       cutoffAlertPlayed = false;
+      _lastFastControlSig = '';
       toggleOtherSwitchBox(false);
       saveState();
       updateLiveSessionUI();
       showLiveToast(`🔄 تم التعديل الفوري إلى: ${newDev.name}`);
       return;
     }
-    const oldName = heaters[state.activeSession.heater]?.name || state.activeSession.heater;
+    const oldName = heaters[prior.heater]?.name || prior.heater;
+    const carrySnapshot = {
+      family: nextFamily,
+      chainStartMs: prior.chainStartMs || prior.startTimeMs,
+      chainPriorMins: prior.chainPriorMins || 0,
+      chainPriorCost: prior.chainPriorCost || 0,
+      chainStage: prior.chainStage || 1,
+      gasVentAnchorMs: newDev.gasG > 0 ? (prior.gasVentAnchorMs || Date.now()) : null,
+      gasWarn60Sent: newDev.gasG > 0 ? !!prior.gasWarn60Sent : false,
+      gasWarn120Sent: newDev.gasG > 0 ? !!prior.gasWarn120Sent : false
+    };
     const res = finalizeActiveSession();
-    startLiveSession(newKey, true);
+    if (res) {
+      carrySnapshot.chainPriorMins += res.elapsedMins;
+      carrySnapshot.chainPriorCost += res.usage.cost;
+      carrySnapshot.chainStage += 1;
+    }
+    startLiveSession(newKey, true, carrySnapshot);
     if (res) {
       showLiveToast(`✅ حُفظ ${res.elapsedMins}د (${oldName}) ⇐ بدأ الآن: ${newDev.name}`);
     }
@@ -3081,11 +3252,27 @@
 
   function confirmCutoffAndSwitchToGas(gasKey = 'gas_low') {
     if (!state.activeSession) return;
-    const cutoffEnd = state.activeSession.expectedCutoffMs && state.activeSession.expectedCutoffMs < Date.now()
-      ? state.activeSession.expectedCutoffMs
+    const prior = state.activeSession;
+    const cutoffEnd = prior.expectedCutoffMs && prior.expectedCutoffMs < Date.now()
+      ? prior.expectedCutoffMs
       : Date.now();
+    const carrySnapshot = {
+      family: prior.family === 'shared' ? 'shared' : 'elec',
+      chainStartMs: prior.chainStartMs || prior.startTimeMs,
+      chainPriorMins: prior.chainPriorMins || 0,
+      chainPriorCost: prior.chainPriorCost || 0,
+      chainStage: prior.chainStage || 1,
+      gasVentAnchorMs: Date.now(),
+      gasWarn60Sent: false,
+      gasWarn120Sent: false
+    };
     const res = finalizeActiveSession(cutoffEnd);
-    startLiveSession(gasKey, true);
+    if (res) {
+      carrySnapshot.chainPriorMins += res.elapsedMins;
+      carrySnapshot.chainPriorCost += res.usage.cost;
+      carrySnapshot.chainStage += 1;
+    }
+    startLiveSession(gasKey, true, carrySnapshot);
     if (res) showLiveToast(`⚡ حُفظت الكهرباء (${res.elapsedMins}د) ⇐ تم التحويل للغاز (ضعيف)`);
   }
 
@@ -3140,93 +3327,201 @@
     }
   }
 
+  function buildFamilyPresets(loc, fam, rat) {
+    const eW = Math.round(parseFloat(state.settings.elecCandleW) || 750);
+    const tW = Math.round(parseFloat(state.settings.elecTurboW) || 2000);
+    const sW = Math.round(parseFloat(state.settings.sharedCandleW) || 400);
+    if (loc === 'village' || fam === 'village') {
+      return {
+        primary: [
+          { k: 'mazut_high', lbl: '🔥 عيار مرتفع', cls: 'qs-gas' },
+          { k: 'mazut_std',  lbl: '🔥 اعتيادي', cls: '' },
+          { k: 'mazut_low',  lbl: '🌿 تهدئة', cls: 'qs-elec' }
+        ],
+        secondary: []
+      };
+    }
+    if (fam === 'shared') {
+      return {
+        primary: [
+          { k: 'shared_e400',  lbl: `شمعة ${sW}W`, cls: 'qs-elec', needPower: true },
+          { k: 'shared_e800',  lbl: `شمعتين ${sW * 2}W`, cls: 'qs-elec', needPower: true },
+          { k: 'shared_e1200', lbl: `3 شمعات ${sW * 3}W`, cls: 'qs-elec', needPower: true }
+        ],
+        secondary: [
+          { k: 'gas_high', lbl: '🔥 غاز قوي', cls: 'qs-gas', needPower: false },
+          { k: 'gas_low',  lbl: '🔥 غاز ضعيف', cls: 'qs-gas', needPower: false }
+        ]
+      };
+    }
+    if (fam === 'ac') {
+      return {
+        primary: [
+          { k: 'ac_2a', lbl: '❄️ مكيف 2A', cls: 'qs-elec', needPower: true },
+          { k: 'ac_3a', lbl: '❄️ مكيف 3A', cls: 'qs-elec', needPower: true }
+        ],
+        secondary: [
+          { k: 'gas_high', lbl: '🔥 غاز قوي', cls: 'qs-gas', needPower: false },
+          { k: 'gas_low',  lbl: '🔥 غاز ضعيف', cls: 'qs-gas', needPower: false }
+        ]
+      };
+    }
+    // عائلة المدفأة الكهربائية (750W × 3 + تيربو 2000W)
+    return {
+      primary: [
+        { k: 'elec_750',        lbl: `1 شمعة ${eW}W`, cls: 'qs-elec', needPower: true },
+        { k: 'elec_1500',       lbl: '2 شمعة', cls: 'qs-elec', needPower: true },
+        { k: 'elec_2250',       lbl: '3 شمعات', cls: 'qs-elec', needPower: true },
+        { k: 'elec_2000',       lbl: `تيربو ${tW}W`, cls: 'qs-elec', needPower: true },
+        { k: 'elec_2750_turbo', lbl: 'تيربو+شمعة', cls: 'qs-elec', needPower: true }
+      ],
+      secondary: [
+        { k: 'gas_high', lbl: '🔥 غاز قوي', cls: 'qs-gas', needPower: false },
+        { k: 'gas_low',  lbl: '🔥 غاز ضعيف', cls: 'qs-gas', needPower: false }
+      ]
+    };
+  }
+
   let _lastFastControlSig = '';
   function renderLiveFastControls() {
     const loc = state.activeSession ? (state.activeSession.loc || state.currentLoc) : state.currentLoc;
     const rat = getRationingSchedule();
     const activeKey = state.activeSession ? state.activeSession.heater : '';
-    const sig = `${loc}|${rat.isPowerOnNow}|${activeKey}`;
+    const idleSelKey = document.getElementById('liveQuickDeviceSelect')?.value || '';
+    const activeFam = state.activeSession
+      ? (state.activeSession.family || getHeaterFamily(activeKey))
+      : (loc === 'village' ? 'village' : getHeaterFamily(idleSelKey || (rat.isPowerOnNow ? 'elec_750' : 'gas_low')));
+
+    const s = state.settings;
+    const sig = `${loc}|${rat.isPowerOnNow}|${activeKey}|${activeFam}|${idleSelKey}|${getCurrentKwhRate()}|${s.elecCandleW}|${s.sharedCandleW}|${s.elecTurboW}|${s.gasHighGrams}|${s.gasLowPct}|${s.gasPrice}|${s.gasDelivery}|${s.mazutPrice}|${s.hasAC}`;
     if (sig === _lastFastControlSig) return;
     _lastFastControlSig = sig;
 
+    const heaters = getHeatersMap();
+
+    // حساب الأرخص بالساعة بين الخيارات المتاحة فعلياً في الشريط
+    const renderPresetBtn = (p, isIdle, minCostKey) => {
+      if (!heaters[p.k]) return '';
+      const cph = calcUsage(p.k, 60).cost;
+      const isCur = !isIdle && activeKey === p.k;
+      const locked = (loc === 'tartus' && p.needPower && !rat.isPowerOnNow && !isCur);
+      const isCheapest = !locked && minCostKey === p.k;
+      const fnCall = isIdle ? `startLiveSession('${p.k}')` : `quickSwitchLiveDevice('${p.k}')`;
+      const prefix = isIdle ? '▶ ' : (p.needPower ? '⚡ ' : '');
+      const cheapTag = isCheapest ? `<span class="qs-badge">أوفر</span>` : '';
+      return `<button type="button" class="qs-btn ${p.cls} ${isCur ? 'qs-active' : ''} ${locked ? 'qs-disabled' : ''} ${isCheapest ? 'qs-cheapest' : ''}" onclick="${fnCall}">
+        ${prefix}${p.lbl}${cheapTag}
+        <span class="qs-sub">${cph.toFixed(1)} ل.س/س</span>
+      </button>`;
+    };
+
+    const getCheapestKey = (list) => {
+      let bestK = null, bestCost = Infinity;
+      list.forEach(p => {
+        if (!heaters[p.k]) return;
+        const locked = (loc === 'tartus' && p.needPower && !rat.isPowerOnNow);
+        if (locked) return;
+        const c = calcUsage(p.k, 60).cost;
+        if (c < bestCost) { bestCost = c; bestK = p.k; }
+      });
+      return bestK;
+    };
+
     const fastStartEl = document.getElementById('liveFastStartBar');
     if (fastStartEl) {
-      const candleW = Math.round(parseFloat(state.settings.elecCandleW) || 750);
-      const startPresets = loc === 'village'
-        ? [
-            { k: 'mazut_high', lbl: '🔥 عيار مرتفع', cls: 'qs-gas' },
-            { k: 'mazut_std',  lbl: '🔥 اعتيادي', cls: '' },
-            { k: 'mazut_low',  lbl: '🌿 تهدئة', cls: 'qs-elec' }
-          ]
-        : (rat.isPowerOnNow
-            ? [
-                { k: 'elec_750',  lbl: `⚡ شمعة ${candleW}W`, cls: 'qs-elec' },
-                { k: 'elec_1500', lbl: '⚡ شمعتين', cls: 'qs-elec' },
-                { k: 'elec_2250', lbl: '⚡ 3 شمعات', cls: 'qs-elec' },
-                { k: 'gas_high',  lbl: '🔥 غاز قوي', cls: 'qs-gas' },
-                { k: 'gas_low',   lbl: '🔥 غاز ضعيف', cls: 'qs-gas' }
-              ]
-            : [
-                { k: 'gas_high',  lbl: '🔥 غاز قوي', cls: 'qs-gas' },
-                { k: 'gas_low',   lbl: '🔥 غاز ضعيف', cls: 'qs-gas' }
-              ]);
-      fastStartEl.innerHTML = startPresets.map(p =>
-        `<button type="button" class="qs-btn ${p.cls}" onclick="startLiveSession('${p.k}')">▶ ${p.lbl}</button>`
-      ).join('');
+      const idlePresetsObj = buildFamilyPresets(loc, activeFam, rat);
+      const idleList = loc === 'village'
+        ? idlePresetsObj.primary
+        : (activeFam === 'elec'
+            ? idlePresetsObj.primary
+            : [...idlePresetsObj.primary, ...idlePresetsObj.secondary]);
+      const minIdleK = getCheapestKey(idleList);
+      fastStartEl.innerHTML = idleList.map(p => renderPresetBtn(p, true, minIdleK)).join('');
     }
 
     const switchBar = document.getElementById('liveQuickSwitchBar');
     if (!switchBar || !state.activeSession) return;
 
+    const actPresets = buildFamilyPresets(loc, activeFam, rat);
+    const allActList = [...actPresets.primary, ...actPresets.secondary];
+    const minActK = getCheapestKey(allActList);
+
     if (loc === 'village') {
-      const vOpts = [
-        { k: 'mazut_high', lbl: '🔥 مرتفع' },
-        { k: 'mazut_std',  lbl: '🔥 اعتيادي' },
-        { k: 'mazut_low',  lbl: '🌿 تقصير/تهدئة' }
-      ];
       switchBar.innerHTML = `
         <div class="quick-switch-title"><span>⚡ تعديل العيار بضغطة واحدة (يحفظ الفترة السابقة تلقائياً):</span></div>
-        <div class="quick-switch-row">
-          ${vOpts.map(o => `<button type="button" class="qs-btn ${activeKey === o.k ? 'qs-active' : ''}" onclick="quickSwitchLiveDevice('${o.k}')">${o.lbl}</button>`).join('')}
-        </div>`;
+        <div class="quick-switch-row">${actPresets.primary.map(p => renderPresetBtn(p, false, minActK)).join('')}</div>`;
       return;
     }
 
-    const isSharedElec = activeKey.startsWith('shared_e');
-    const elecRow = isSharedElec
-      ? [
-          { k: 'shared_e400',  lbl: 'مشتركة 1' },
-          { k: 'shared_e800',  lbl: 'مشتركة 2' },
-          { k: 'shared_e1200', lbl: 'مشتركة 3' }
-        ]
-      : [
-          { k: 'elec_750',  lbl: '1 شمعة' },
-          { k: 'elec_1500', lbl: '2 شمعة' },
-          { k: 'elec_2250', lbl: '3 شمعات' },
-          { k: 'elec_2000', lbl: 'تيربو' }
-        ];
-    const gasRow = [
-      { k: 'gas_high', lbl: '🔥 غاز قوي' },
-      { k: 'gas_low',  lbl: '🔥 غاز ضعيف' }
-    ];
-
-    const elecButtonsHtml = elecRow.map(o => {
-      const isCur = activeKey === o.k;
-      const disabledCls = (!rat.isPowerOnNow && !isCur) ? 'qs-disabled' : '';
-      return `<button type="button" class="qs-btn qs-elec ${isCur ? 'qs-active' : ''} ${disabledCls}" onclick="quickSwitchLiveDevice('${o.k}')">⚡ ${o.lbl}</button>`;
-    }).join('');
-
-    const gasButtonsHtml = gasRow.map(o => {
-      const isCur = activeKey === o.k;
-      return `<button type="button" class="qs-btn qs-gas ${isCur ? 'qs-active' : ''}" onclick="quickSwitchLiveDevice('${o.k}')">${o.lbl}</button>`;
-    }).join('');
+    const eW = Math.round(parseFloat(s.elecCandleW) || 750);
+    const sW = Math.round(parseFloat(s.sharedCandleW) || 400);
+    const famLabel = activeFam === 'shared' ? `المشتركة (${sW}W / غاز)` : activeFam === 'ac' ? 'المكيف (إنفرتر)' : `الكهربائية (${eW}W / تيربو)`;
+    const otherFamTarget = activeFam === 'shared' ? 'elec' : 'shared';
+    const otherFamText = activeFam === 'shared' ? `الكهربائية ${eW}W ⇄` : `المشتركة ${sW}W ⇄`;
 
     switchBar.innerHTML = `
       <div class="quick-switch-title">
-        <span>⚡ تبديل فوري بضغطة واحدة (يحفظ المدة السابقة تلقائياً):</span>
+        <span>🎛️ أزرار <b>${famLabel}</b>:</span>
+        <button type="button" class="btn-chip" style="padding:2px 7px; font-size:0.64rem; color:var(--blue);" onclick="switchActiveFamilyDisplay('${otherFamTarget}')">${otherFamText}</button>
       </div>
-      <div class="quick-switch-row" style="margin-bottom:5px;">${elecButtonsHtml}</div>
-      <div class="quick-switch-row">${gasButtonsHtml}</div>`;
+      <div class="quick-switch-row" style="margin-bottom:5px;">${actPresets.primary.map(p => renderPresetBtn(p, false, minActK)).join('')}</div>
+      ${actPresets.secondary.length ? `<div class="quick-switch-row">${actPresets.secondary.map(p => renderPresetBtn(p, false, minActK)).join('')}</div>` : ''}`;
+  }
+
+  function renderGasSafetyAlerts(dev, nowMs) {
+    const box = document.getElementById('liveGasSafetyBox');
+    if (!box) return;
+    if (!dev || !(dev.gasG > 0) || !state.activeSession) {
+      box.style.display = 'none';
+      return;
+    }
+
+    const anchorMs = state.activeSession.gasVentAnchorMs || state.activeSession.startTimeMs;
+    const contMins = Math.max(0, Math.floor((nowMs - anchorMs) / 60000));
+    const loc = state.activeSession.loc || state.currentLoc;
+    const hum = weatherCache[loc]?.current?.relative_humidity_2m || 72;
+
+    const nowObj = new Date(nowMs);
+    const hr = nowObj.getHours(), mn = nowObj.getMinutes();
+    const isSleepHours = (hr > 22 || (hr === 22 && mn >= 30)) || hr < 6;
+
+    let cls = 'gas-safety-box';
+    let mainMsg = '';
+    if (contMins >= 120) {
+      cls += ' danger';
+      mainMsg = `🚨 <b>تنبيه أمان عالمي (${contMins} د غاز متواصل):</b> جدّد هواء الغرفة فوراً 5–10 دقائق أو خفّف/انتقل للكهرباء عند توفرها لتجنب تراكم أول أكسيد الكربون.`;
+      if (!state.activeSession.gasWarn120Sent) {
+        state.activeSession.gasWarn120Sent = true;
+        playSoftChime();
+        saveState(true, true);
+      }
+    } else if (contMins >= 60) {
+      mainMsg = `🌬️ <b>موعد تجديد الهواء (${contMins} د غاز متواصل):</b> الإرشادات العالمية (WHO/CDC) توصي بفتح النافذة 5 دقائق كل ساعة لضمان الأوكسجين وتخفيف الرطوبة.`;
+      if (!state.activeSession.gasWarn60Sent) {
+        state.activeSession.gasWarn60Sent = true;
+        playSoftChime();
+        saveState(true, true);
+      }
+    } else {
+      const leftToVent = 60 - contMins;
+      mainMsg = `🛡️ <b>سلامة تشغيل الغاز العالمية (متبقي ${leftToVent} د لتذكير التهوية):</b> أبقِ شِق تهوية (2–3 سم)، أبعد الأثاث والستائر <b>1 متر</b> على الأقل، ولا تسد فتحات التهوية.`;
+    }
+
+    let extraLines = '';
+    if (isSleepHours) {
+      cls += ' danger';
+      extraLines += `<div style="margin-top:4px;">🌙 <b>تحذير النوم الليلي:</b> يُمنع عالمياً النوم مع ترك مدفأة الغاز مشتعلة — أطفئها من المنظّم والأسطوانة قبل النوم.</div>`;
+    }
+    if (hum >= 75) {
+      extraLines += `<div style="margin-top:4px;">💧 <b>رطوبة الجو ${hum}%:</b> راقب لون الشعلة؛ يجب أن تكون <b>زرقاء صافية</b> (الشعلة الصفراء/البرتقالية تعني احتراقاً غير كامل وضرورة التهوية).</div>`;
+    }
+
+    box.className = cls;
+    box.style.display = 'block';
+    box.innerHTML = `${mainMsg}${extraLines}
+      <div style="margin-top:6px; display:flex; justify-content:flex-end;">
+        <button type="button" class="btn-chip" style="padding:3px 9px; font-size:0.68rem; color:var(--green); border-color:var(--green);" onclick="ackGasVentilation()">✅ تم تجديد التهوية الآن (تصفير 60د)</button>
+      </div>`;
   }
 
   function updateLiveSessionUI() {
@@ -3245,10 +3540,12 @@
       badge.textContent = 'متوقف';
       badge.style.background = 'var(--card2)';
       badge.style.color = 'var(--muted)';
+      const gasBox = document.getElementById('liveGasSafetyBox');
+      if (gasBox) gasBox.style.display = 'none';
 
       const hint = document.getElementById('liveIdleHint');
       if (state.currentLoc === 'tartus' && rat.isPowerOnNow) {
-        hint.innerHTML = `💡 الكهرباء واصلة الآن لمدة <b>${Math.round(rat.minsUntilChange)} دقيقة</b> قادمة؛ اختر شمعة واضغط تشغيل ليتابعها المؤقت تلقائياً.`;
+        hint.innerHTML = `💡 الكهرباء واصلة الآن لمدة <b>${Math.round(rat.minsUntilChange)} دقيقة</b> قادمة؛ اختر المدفأة من القائمة لتتغير الأزرار السريعة حسبها.`;
       } else if (state.currentLoc === 'tartus') {
         hint.innerHTML = `🔌 الكهرباء مقطوعة حالياً؛ يمكنك تشغيل <b>الغاز</b> الآن بضغطة واحدة.`;
       } else {
@@ -3279,6 +3576,28 @@
     const exactMins = diffSecs / 60;
     const liveUsage = calcUsage(state.activeSession.heater, exactMins);
     document.getElementById('liveRunningCost').textContent = `${liveUsage.cost.toFixed(2)} ل.س`;
+
+    // ملخص الجولة المتواصلة إذا كان هناك مراحل سابقة في نفس التشغيل
+    const chainBox = document.getElementById('liveChainSummary');
+    if (chainBox) {
+      const stage = state.activeSession.chainStage || 1;
+      if (stage > 1 || (state.activeSession.chainPriorMins || 0) > 0) {
+        const totalChainMins = (state.activeSession.chainPriorMins || 0) + Math.round(exactMins);
+        const totalChainCost = (state.activeSession.chainPriorCost || 0) + liveUsage.cost;
+        chainBox.style.display = 'flex';
+        chainBox.innerHTML = `<span>🔗 <b>الجولة المتواصلة (المرحلة ${stage}):</b> ${totalChainMins} د إجمالاً</span><b>${totalChainCost.toFixed(2)} ل.س</b>`;
+      } else {
+        chainBox.style.display = 'none';
+      }
+    }
+
+    // إظهار أزرار «أُوقفت قبل 15/30 د» فقط عندما تتجاوز المدة الفعلية الحد المناسب
+    const b15 = document.getElementById('btnStopMinus15');
+    const b30 = document.getElementById('btnStopMinus30');
+    if (b15) b15.style.display = exactMins >= 17 ? 'inline-block' : 'none';
+    if (b30) b30.style.display = exactMins >= 32 ? 'inline-block' : 'none';
+
+    renderGasSafetyAlerts(dev, nowMs);
 
     const cutoffBox = document.getElementById('cutoffPromptBox');
     const targetEl = document.getElementById('liveAutoStopTarget');
@@ -3527,7 +3846,7 @@
       return;
     }
     const ok = await sendTelegramMessage(
-      `🔥 <b>متتبع التدفئة الذكي V13</b>
+      `🔥 <b>متتبع التدفئة الذكي V1.6</b>
 ✅ تم ربط إشعارات تيليغرام بنجاح!
 📍 الموقع النشط: <b>${LOCATIONS[state.currentLoc].name}</b>`
     );
@@ -3546,6 +3865,21 @@
 افتح التطبيق لتأكيد الانقطاع والتبديل للغاز.`,
         'cutoff_due'
       );
+    }
+
+    // 1ب. تنبيه السلامة العالمية للغاز إذا استمر أكثر من 90 دقيقة دون تصفير التهوية
+    if (state.activeSession) {
+      const actDev = getHeatersMap()[state.activeSession.heater];
+      if (actDev && actDev.gasG > 0) {
+        const contMins = Math.floor((Date.now() - (state.activeSession.gasVentAnchorMs || state.activeSession.startTimeMs)) / 60000);
+        if (contMins >= 90) {
+          sendTelegramMessage(
+            `🌬️ <b>تنبيه السلامة العالمية — الغاز</b>
+مدفأة الغاز تعمل منذ <b>${contMins} دقيقة</b> متواصلة. يُرجى تجديد هواء الغرفة 5 دقائق أو تخفيف/إطفاء المدفأة قبل النوم.`,
+            'gas_vent_due'
+          );
+        }
+      }
     }
 
     // 2. تنبيه قرب انتهاء جرة الغاز
