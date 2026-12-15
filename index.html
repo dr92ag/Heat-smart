@@ -4,7 +4,11 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#090e1a">
-<title>متتبع التدفئة الذكي V14 - طرطوس / رأس الكتان</title>
+<title>متتبع التدفئة الذكي V15 - طرطوس / رأس الكتان</title>
+<meta name="description" content="تطبيق ويب مستقل لتتبع وحساب تكاليف التدفئة المنزلية (كهرباء، غاز، مازوت) والتنبؤ الذكي للطقس والتقنين بين طرطوس ورأس الكتان.">
+<meta property="og:title" content="متتبع التدفئة الذكي V14">
+<meta property="og:description" content="تطبيق ويب مستقل لتتبع وحساب تكاليف التدفئة المنزلية (كهرباء، غاز، مازوت) والتنبؤ الذكي للطقس والتقنين بين طرطوس ورأس الكتان.">
+<meta property="og:type" content="website">
 
 <!-- =====================================================================
      [SECTION 1: STYLES, THEME & CIRCULAR GAUGES]
@@ -156,6 +160,27 @@
   .sync-busy { color: var(--yellow); border-color: rgba(245,158,11,0.4); }
   .sync-err { color: var(--red); border-color: rgba(239,68,68,0.4); }
 
+  /* Fast 1-Tap Switcher & Inline Toast */
+  .quick-switch-wrap { background: rgba(15, 23, 42, 0.72); border: 1px solid var(--border); border-radius: 10px; padding: 8px; margin-bottom: 8px; }
+  .quick-switch-title { font-size: 0.7rem; color: var(--muted); margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center; }
+  .quick-switch-row { display: flex; flex-wrap: wrap; gap: 5px; }
+  .qs-btn { flex: 1 1 auto; min-width: 72px; padding: 7px 8px; font-size: 0.74rem; border-radius: 8px; background: var(--card2); color: var(--text); border: 1px solid var(--border); text-align: center; cursor: pointer; font-weight: 700; transition: 0.15s; }
+  .qs-btn:hover { border-color: var(--blue); }
+  .qs-btn.qs-active { background: rgba(16, 185, 129, 0.22); border-color: var(--green); color: #a7f3d0; }
+  .qs-btn.qs-gas { border-color: rgba(249, 115, 22, 0.45); color: #fed7aa; }
+  .qs-btn.qs-gas.qs-active { background: rgba(249, 115, 22, 0.28); border-color: var(--accent); color: #fff; }
+  .qs-btn.qs-elec { border-color: rgba(56, 189, 248, 0.4); color: #bae6fd; }
+  .qs-btn.qs-elec.qs-active { background: rgba(56, 189, 248, 0.25); border-color: var(--blue); color: #fff; }
+  .qs-btn.qs-disabled { opacity: 0.42; cursor: not-allowed; }
+  .live-toast { background: rgba(16, 185, 129, 0.15); border: 1px solid var(--green); color: #a7f3d0; font-size: 0.75rem; padding: 7px 10px; border-radius: 8px; margin-bottom: 8px; }
+
+  /* Statistics Bars */
+  .stat-bar-row { margin-bottom: 9px; }
+  .stat-bar-row:last-child { margin-bottom: 0; }
+  .stat-bar-head { display: flex; justify-content: space-between; align-items: center; font-size: 0.76rem; margin-bottom: 3px; gap: 6px; }
+  .stat-bar-track { width: 100%; height: 8px; background: var(--bg); border-radius: 99px; overflow: hidden; border: 1px solid rgba(38,51,73,0.7); }
+  .stat-bar-fill { height: 100%; border-radius: 99px; transition: width 0.35s ease; }
+
 </style>
 </head>
 <body>
@@ -184,7 +209,7 @@
   <button class="active" data-tab="log" onclick="switchTab('log', this)"><span>🔥</span>التسجيل</button>
   <button data-tab="forecast" onclick="switchTab('forecast', this)"><span>⚖️</span>التنبؤ</button>
   <button data-tab="finance" onclick="switchTab('finance', this)"><span>💰</span>الحسابات</button>
-  <button data-tab="archive" onclick="switchTab('archive', this)"><span>📚</span>الأرشيف والتحليل</button>
+  <button data-tab="archive" onclick="switchTab('archive', this)"><span>📊</span>الإحصائيات والأرشيف</button>
   <button data-tab="settings" onclick="switchTab('settings', this)"><span>⚙️</span>الإعدادات</button>
 </nav>
 
@@ -217,12 +242,16 @@
         <span id="liveSessionBadge" style="font-size:0.7rem; background:var(--card2); padding:2px 8px; border-radius:8px; color:var(--muted);">متوقف</span>
       </div>
 
+      <!-- حالة التشغيل التفاعلي -->
+      <div id="liveToastMsg" class="live-toast" style="display:none;"></div>
+
       <!-- حالة الخمول (لا يوجد جهاز يعمل الآن) -->
       <div id="liveIdleView">
-        <div style="display:flex; gap:6px; align-items:center; margin-bottom:8px;">
+        <div style="display:flex; gap:6px; align-items:center; margin-bottom:6px;">
           <select id="liveQuickDeviceSelect" style="flex:2; padding:8px; font-size:0.82rem;"></select>
           <button type="button" onclick="startLiveSession()" style="flex:1; background:var(--green); color:#000; padding:9px 10px; font-size:0.84rem; white-space:nowrap;">▶️ تشغيل الآن</button>
         </div>
+        <div id="liveFastStartBar" class="quick-switch-row" style="margin-bottom:6px;"></div>
         <div id="liveIdleHint" style="font-size:0.72rem; color:var(--muted);"></div>
       </div>
 
@@ -238,6 +267,19 @@
           <div class="stat-box" style="padding:6px;">
             <div class="stat-val" id="liveAutoStopTarget" style="font-size:0.9rem; color:var(--yellow);">--:--</div>
             <div class="stat-lbl">موعد القطع المجدول</div>
+          </div>
+        </div>
+
+        <!-- شريط التبديل الفوري بضغطة واحدة (تخفيف / تقوية / تبديل وقود) -->
+        <div id="liveQuickSwitchBar" class="quick-switch-wrap"></div>
+
+        <!-- اختيار أي وضع آخر بدون نافذة منبثقة -->
+        <div id="liveOtherSwitchBox" class="quick-switch-wrap" style="display:none; border-color:var(--blue);">
+          <div class="quick-switch-title"><span>اختر أي وضع للتبديل إليه فوراً:</span></div>
+          <div style="display:flex; gap:6px;">
+            <select id="liveOtherSwitchSelect" style="flex:2; padding:7px; font-size:0.8rem;"></select>
+            <button type="button" onclick="confirmOtherSwitch()" style="flex:1; background:var(--blue); color:#000; padding:7px; font-size:0.78rem;">تبديل</button>
+            <button type="button" onclick="toggleOtherSwitchBox(false)" class="btn-chip" style="padding:7px;">إلغاء</button>
           </div>
         </div>
 
@@ -263,7 +305,7 @@
 
         <div class="grid-2" id="liveControlButtons" style="margin-top:6px;">
           <button type="button" onclick="stopAndSaveLiveSession()" style="background:var(--red); color:#fff; font-size:0.8rem; padding:8px;">⏹️ إيقاف وحفظ الجلسة</button>
-          <button type="button" onclick="switchLiveDeviceMidSession()" style="background:var(--card2); color:var(--blue); border:1px solid var(--blue); font-size:0.8rem; padding:8px;">🔄 حفظ وتبديل الجهاز</button>
+          <button type="button" onclick="switchLiveDeviceMidSession()" style="background:var(--card2); color:var(--blue); border:1px solid var(--blue); font-size:0.8rem; padding:8px;">🔄 أوضاع أخرى</button>
         </div>
       </div>
     </div>
@@ -338,11 +380,17 @@
         </div>
       </div>
 
-      <label>تاريخ الجلسة (للتدارك في اليوم التالي)</label>
+      <label>تاريخ ووقت الجلسة (لتعلّم روتين الصباح والظهر والمساء بدقة)</label>
       <div class="grid-3" style="margin-bottom:6px;">
         <button type="button" class="btn-chip active" id="btnToday" onclick="setDateOffset(0)">اليوم</button>
         <button type="button" class="btn-chip" id="btnYesterday" onclick="setDateOffset(-1)">أمس</button>
         <input type="date" id="logDate" onchange="onDateChange()" style="padding:5px; font-size:0.78rem;">
+      </div>
+      <div style="display:flex; gap:4px; align-items:center; margin-bottom:6px; flex-wrap:wrap;">
+        <button type="button" class="btn-chip active" id="btnHourNow" onclick="setLogPeriodHour(null, this)" style="flex:1; font-size:0.71rem;">🕒 الآن</button>
+        <button type="button" class="btn-chip" id="btnHourMorning" onclick="setLogPeriodHour(8, this)" style="flex:1; font-size:0.71rem;">🌅 صباحاً</button>
+        <button type="button" class="btn-chip" id="btnHourNoon" onclick="setLogPeriodHour(14, this)" style="flex:1; font-size:0.71rem;">☀️ ظهراً</button>
+        <button type="button" class="btn-chip" id="btnHourEvening" onclick="setLogPeriodHour(20, this)" style="flex:1; font-size:0.71rem;">🌙 مساءً</button>
       </div>
 
       <label style="display:flex; justify-content:space-between; align-items:center;">
@@ -371,13 +419,14 @@
       <div id="humidityAlert" class="alert alert-warn" style="display:none; margin-top:8px;"></div>
 
       <button class="btn-primary" onclick="saveLog()">💾 حفظ الجلسة وتحديث المعالج الذكي</button>
+      <div id="manualSaveFeedback" class="live-toast" style="display:none; margin-top:8px; margin-bottom:0;"></div>
     </div>
 
     <!-- سجل جلسات اليوم فقط (قابل للتمرير) -->
     <div class="card">
       <div class="card-title">
         <span>📋 جلسات اليوم فقط (<span id="todayLogsCount">0</span>)</span>
-        <button type="button" class="btn-chip" style="font-size:0.7rem; color:var(--blue);" onclick="switchTab('archive')">📚 الأرشيف والتحليل ⇐</button>
+        <button type="button" class="btn-chip" style="font-size:0.7rem; color:var(--blue);" onclick="switchTab('archive')">📊 الإحصائيات والأرشيف ⇐</button>
       </div>
       <div id="recentLogsList" class="today-scroll-box"></div>
     </div>
@@ -522,11 +571,27 @@
         <!-- ملخص وتحليل الفترة المختارة -->
         <div class="card" style="border-color: rgba(168, 85, 247, 0.45);">
           <div class="card-title" style="color:var(--purple);">
-            <span>🧠 التحليل الإحصائي للفترة</span>
+            <span>📊 الإحصائيات الشاملة للفترة</span>
             <select id="archiveMonthFilter" onchange="renderArchiveAnalytics()" style="width:auto; padding:4px 8px; font-size:0.75rem;"></select>
           </div>
           <div class="grid-3" style="margin-bottom:10px;" id="archiveSummaryStats"></div>
           <div id="archiveAnalyticsInsight" class="alert alert-info" style="font-size:0.75rem;"></div>
+        </div>
+
+        <!-- إحصائيات الأجهزة وكلفة الساعة الفعلية -->
+        <div class="card" style="border-color: rgba(249, 115, 22, 0.4);">
+          <div class="card-title" style="color:var(--accent);">
+            <span>🔥 تفصيل الاستهلاك حسب الجهاز (وكلفة الساعة)</span>
+          </div>
+          <div id="archiveDeviceStatsBox" style="font-size:0.78rem; color:var(--muted);"></div>
+        </div>
+
+        <!-- إحصائيات الروتين اليومي المتعلَّم (صباح / ظهر / مساء / دوام vs عطلة) -->
+        <div class="card" style="border-color: rgba(16, 185, 129, 0.4);">
+          <div class="card-title" style="color:var(--green);">
+            <span>🕒 إحصائيات أوقات التشغيل والروتين المتعلَّم</span>
+          </div>
+          <div id="archiveRoutineStatsBox" style="font-size:0.78rem; color:var(--muted);"></div>
         </div>
       </div>
 
@@ -786,6 +851,13 @@
     <input type="hidden" id="editLogId">
     <label>تاريخ الجلسة</label>
     <input type="date" id="editLogDate">
+    <label>فترة التشغيل</label>
+    <select id="editLogHour">
+      <option value="8">🌅 صباحاً (08:00)</option>
+      <option value="14">☀️ ظهراً / العودة (14:00)</option>
+      <option value="20">🌙 مساءً / السهرة (20:00)</option>
+      <option value="1">🌌 منتصف الليل (01:00)</option>
+    </select>
     <label>الموقع</label>
     <select id="editLogLoc" onchange="populateEditHeaterOptions()">
       <option value="tartus">🏠 منزل طرطوس</option>
@@ -1198,8 +1270,42 @@
     return (state.settings.villageDays || []).includes(parseLocalDate(dateStr).getDay());
   }
 
-  // محرك التقنين الذكي: يحسب الحالة اللحظية + ساعات الوصل الفعلية ضمن نافذة التدفئة الفعالة فقط
-  function getRationingSchedule() {
+  const HEATING_PERIODS = [
+    { key: 'night',   label: 'منتصف الليل', short: '🌌 ليل',  start: 0,    end: 300 },
+    { key: 'morning', label: 'الصباح',      short: '🌅 صباح', start: 300,  end: 720 },
+    { key: 'noon',    label: 'الظهر/العودة', short: '☀️ ظهر',  start: 720,  end: 1020 },
+    { key: 'evening', label: 'المساء/السهرة', short: '🌙 مساء', start: 1020, end: 1440 }
+  ];
+
+  function getHourPeriod(hour) {
+    const h = ((Math.floor(Number(hour)) % 24) + 24) % 24;
+    if (h >= 5 && h < 12) return 'morning';
+    if (h >= 12 && h < 17) return 'noon';
+    if (h >= 17 && h <= 23) return 'evening';
+    return 'night';
+  }
+
+  function distributeLogMinutes(log, hourArr, periodObj) {
+    const rawHour = Number(log.hour);
+    const startH = Number.isFinite(rawHour) ? ((Math.floor(rawHour) % 24) + 24) % 24 : 18;
+    let rem = Math.min(1440, Math.max(0, Number(log.mins) || 0));
+    let curH = startH;
+    let guard = 0;
+    while (rem > 0 && guard < 24) {
+      const chunk = Math.min(60, rem);
+      if (hourArr) hourArr[curH] += chunk;
+      if (periodObj) {
+        const pk = getHourPeriod(curH);
+        periodObj[pk] = (periodObj[pk] || 0) + chunk;
+      }
+      rem -= chunk;
+      curH = (curH + 1) % 24;
+      guard++;
+    }
+  }
+
+  // محرك التقنين الذكي: يحسب الحالة اللحظية + ساعات الوصل الفعلية ضمن نافذة التدفئة الفعالة وروتين الصباح/الظهر/المساء المتعلَّم
+  function getRationingSchedule(learnedHourActivity = null) {
     const onH = parseFloat(state.settings.onHours) || 2;
     const offH = parseFloat(state.settings.offHours) || 4;
     const cycleMins = (onH + offH) * 60;
@@ -1227,24 +1333,36 @@
     const isPowerOnNow = diffNow < onMins;
     const minsUntilChange = isPowerOnNow ? (onMins - diffNow) : (cycleMins - diffNow);
 
-    // حساب الساعات والوصل الفعلي ضمن نافذة التدفئة الفعالة (حتى لو امتدت بعد منتصف الليل)
+    // حساب الساعات والوصل الفعلي ضمن نافذة التدفئة الفعالة + ساعات الروتين المتعلَّم
     const slots = [];
     let effectiveOnMins = 0;
-    let effectiveTotalMins = Math.max(60, actEndMins - actStartMins);
+    let effectiveTotalMins = 0;
     let remEffectiveTotalMins = 0;
     let remEffectiveOnMins = 0;
 
-    for (let m = actStartMins; m < actEndMins; m += 15) {
+    const loopEnd = Math.max(1440, actEndMins);
+    const curHourNow = now.getHours();
+    for (let m = 0; m < loopEnd; m += 15) {
+      const h = Math.floor(m / 60) % 24;
+      const inConfiguredWindow = (m >= actStartMins && m < actEndMins);
+      const inLearnedRoutine = m < 1440 && Array.isArray(learnedHourActivity) && learnedHourActivity[h] >= 5;
+      const inActiveSessionNow = m < 1440 && !!state.activeSession && h === curHourNow && m >= (rawNowMins - 15);
+      if (!inConfiguredWindow && !inLearnedRoutine && !inActiveSessionNow) continue;
+
       const modM = m % 1440;
       let diff = (modM - refMins) % cycleMins;
       if (diff < 0) diff += cycleMins;
       const isOn = diff < onMins;
+
+      effectiveTotalMins += 15;
       if (isOn) effectiveOnMins += 15;
-      if (m >= nowMins) {
+      const isRemainingSlot = m >= nowMins || (wrapsMidnight && nowMins >= 1440 && m < 1440 && m >= (actEndMins - 1440));
+      if (isRemainingSlot) {
         remEffectiveTotalMins += 15;
         if (isOn) remEffectiveOnMins += 15;
       }
     }
+    if (effectiveTotalMins < 60) effectiveTotalMins = Math.max(60, actEndMins - actStartMins);
 
     for (let h = 0; h < 24; h++) {
       const midMins = h * 60 + 30;
@@ -1295,8 +1413,11 @@
     updateLiveSessionUI();
   }
 
-  function getLearnedProfile(dayOfWeek, loc = 'tartus') {
-    const cacheKey = `${dayOfWeek}|${loc}|${_dataVersion}`;
+  function getLearnedProfile(dayOrDateStr, loc = 'tartus') {
+    const isDateInput = typeof dayOrDateStr === 'string' && isValidDateStr(dayOrDateStr);
+    const dayOfWeek = isDateInput ? parseLocalDate(dayOrDateStr).getDay() : Number(dayOrDateStr);
+    const targetIsHol = isDateInput ? isHolidayDate(dayOrDateStr) : null;
+    const cacheKey = `${dayOfWeek}|${targetIsHol}|${loc}|${_dataVersion}`;
     const cachedProfile = _profileCache.get(cacheKey);
     if (cachedProfile) return cachedProfile;
 
@@ -1321,42 +1442,103 @@
     }
 
     if (locLogs.length === 0) {
+      const baseHourAct = Array(24).fill(0);
+      [7, 8, 14, 15, 18, 19, 20, 21, 22].forEach(h => { baseHourAct[h] = 20; });
       const emptyProfile = loc === 'village'
-        ? { avgMins: 300, confidence: 'ابتدائي (بانتظار أول جلسة)', prefElecKey, prefGasKey, learnedDays: 0 }
-        : { avgMins: 240, confidence: 'ابتدائي (بانتظار أول جلسة)', prefElecKey, prefGasKey, learnedDays: 0 };
+        ? {
+            avgMins: 300,
+            periodMins: { morning: 60, noon: 90, evening: 150, night: 0 },
+            hourActivity: baseHourAct,
+            dayTypeLabel: targetIsHol ? 'عطلة' : 'دوام',
+            confidence: 'ابتدائي (بانتظار أول جلسة)',
+            prefElecKey, prefGasKey, learnedDays: 0
+          }
+        : {
+            avgMins: 240,
+            periodMins: { morning: 45, noon: 60, evening: 135, night: 0 },
+            hourActivity: baseHourAct,
+            dayTypeLabel: targetIsHol ? 'عطلة' : 'دوام',
+            confidence: 'ابتدائي (بانتظار أول جلسة)',
+            prefElecKey, prefGasKey, learnedDays: 0
+          };
       _profileCache.set(cacheKey, emptyProfile);
       return emptyProfile;
     }
 
-    // تجميع الدقائق لكل يوم مسجل فعلياً (يتعلم من كل يوم جديد فوراً)
-    const dayTotals = {};
+    // تجميع الدقائق وتوزيعها على الساعات والفترات (صباح / ظهر / مساء / ليل) لكل يوم مسجّل فعلياً
+    const dayMap = {};
     locLogs.forEach(l => {
-      dayTotals[l.date] = (dayTotals[l.date] || 0) + (l.mins || 0);
+      if (!dayMap[l.date]) {
+        dayMap[l.date] = {
+          total: 0,
+          periods: { morning: 0, noon: 0, evening: 0, night: 0 },
+          hours: Array(24).fill(0)
+        };
+      }
+      dayMap[l.date].total += (l.mins || 0);
+      distributeLogMinutes(l, dayMap[l.date].hours, dayMap[l.date].periods);
     });
-    const allDates = Object.keys(dayTotals).sort();
-    const learnedDays = allDates.length;
+    const allDates = Object.keys(dayMap).sort();
+    const todayStr = getFormattedDate(0);
+    const pastDates = allDates.filter(d => d !== todayStr);
+    const baselineDates = pastDates.length > 0 ? pastDates : allDates;
+    const learnedDays = baselineDates.length;
 
-    // متوسط مرجح يعطي وزناً أكبر للأيام الأحدث (Recency-weighted daily learning)
     let weightedSum = 0, weightTotal = 0;
-    allDates.forEach((d, idx) => {
-      const w = 1 + (idx * 0.25);
-      weightedSum += dayTotals[d] * w;
-      weightTotal += w;
-    });
-    const overallWeightedAvg = weightedSum / weightTotal;
+    const periodWeighted = { morning: 0, noon: 0, evening: 0, night: 0 };
+    const hourWeighted = Array(24).fill(0);
+    let hourWeightTotal = 0;
 
-    // دمج مع متوسط نفس يوم الأسبوع إذا توفر
-    const sameDayDates = allDates.filter(d => parseLocalDate(d).getDay() === dayOfWeek);
-    let finalAvgMins = overallWeightedAvg;
-    let confLabel = `متعلَّم من ${learnedDays} ${learnedDays === 1 ? 'يوم' : 'أيام'}`;
-    if (sameDayDates.length >= 1) {
-      const sameDayAvg = sameDayDates.reduce((s, d) => s + dayTotals[d], 0) / sameDayDates.length;
-      finalAvgMins = (sameDayAvg * 0.6) + (overallWeightedAvg * 0.4);
-      confLabel = `متعلَّم (${learnedDays} يوم | ${DAYS_AR[dayOfWeek]})`;
+    allDates.forEach((d, idx) => {
+      let hw = 1 + (idx * 0.25);
+      if (targetIsHol !== null) hw *= (isHolidayDate(d) === targetIsHol ? 1.6 : 0.65);
+      if (parseLocalDate(d).getDay() === dayOfWeek) hw *= 1.35;
+      hourWeightTotal += hw;
+      for (let h = 0; h < 24; h++) {
+        hourWeighted[h] += (dayMap[d].hours[h] || 0) * hw;
+      }
+    });
+
+    baselineDates.forEach((d, idx) => {
+      let w = 1 + (idx * 0.25);
+      if (targetIsHol !== null) {
+        w *= (isHolidayDate(d) === targetIsHol ? 1.6 : 0.65);
+      }
+      if (parseLocalDate(d).getDay() === dayOfWeek) {
+        w *= 1.35;
+      }
+      const entry = dayMap[d];
+      weightedSum += entry.total * w;
+      weightTotal += w;
+      ['morning', 'noon', 'evening', 'night'].forEach(pk => {
+        periodWeighted[pk] += (entry.periods[pk] || 0) * w;
+      });
+    });
+
+    const defaultDayMins = loc === 'village' ? 300 : 240;
+    let finalAvgMins = weightTotal > 0 ? (weightedSum / weightTotal) : defaultDayMins;
+    // إذا كان اليوم هو أول يوم مسجّل فقط دون أيام سابقة، نحافظ على حد أدنى منطقي ليظهر المتبقي بعد تشغيل الصباح أو الظهر
+    if (pastDates.length === 0 && finalAvgMins < defaultDayMins) {
+      finalAvgMins = defaultDayMins;
     }
+    const periodMins = {
+      morning: weightTotal > 0 ? (periodWeighted.morning / weightTotal) : 0,
+      noon:    weightTotal > 0 ? (periodWeighted.noon / weightTotal) : 0,
+      evening: weightTotal > 0 ? (periodWeighted.evening / weightTotal) : 0,
+      night:   weightTotal > 0 ? (periodWeighted.night / weightTotal) : 0
+    };
+    const hourActivity = hourWeighted.map(v => hourWeightTotal > 0 ? (v / hourWeightTotal) : 0);
+    const dayTypeLabel = targetIsHol === null ? 'عام' : (targetIsHol ? 'عطلة' : 'دوام');
+    const sameDayCount = baselineDates.filter(d => parseLocalDate(d).getDay() === dayOfWeek).length;
+    const confLabel = sameDayCount >= 1
+      ? `متعلَّم (${learnedDays} يوم | ${DAYS_AR[dayOfWeek]} - ${dayTypeLabel})`
+      : `متعلَّم من ${learnedDays} ${learnedDays === 1 ? 'يوم' : 'أيام'} (${dayTypeLabel})`;
 
     const result = {
       avgMins: Math.max(60, finalAvgMins),
+      periodMins,
+      hourActivity,
+      dayTypeLabel,
       confidence: confLabel,
       prefElecKey,
       prefGasKey,
@@ -1373,7 +1555,8 @@
 
     const todayStr = getFormattedDate(0);
     const loc = state.currentLoc;
-    const rat = getRationingSchedule();
+    const todayProfile = getLearnedProfile(todayStr, loc);
+    const rat = getRationingSchedule(todayProfile.hourActivity);
 
     // تحديث شريط حالة الكهرباء الآن
     const banner = document.getElementById('livePowerBanner');
@@ -1401,46 +1584,91 @@
       if (flipBtn) { flipBtn.style.display = 'inline-block'; flipBtn.textContent = '⚡ وصلت الآن؟'; }
     }
 
-    // حساب المتبقي الفعال من اليوم بدقة (مع مراعاة الجلسة الحية الجارية)
-    const [startH, startM] = (state.settings.activeStart || '14:00').split(':').map(Number);
-    const [endH, endM] = (state.settings.activeEnd || '23:30').split(':').map(Number);
-    const startMins = startH * 60 + startM;
-    const endMins = endH * 60 + endM;
-    const totalDaySpan = Math.max(60, endMins - startMins);
-    const isAfterWindow = rat.remEffectiveTotalMins <= 0;
-    const remRatio = isAfterWindow ? 1.0 : Math.min(1, rat.remEffectiveTotalMins / totalDaySpan);
+    // حساب الاستهلاك الفعلي اليوم موزعاً على الفترات (بما فيها الجلسة الحية الجارية)
+    const todayLogs = state.logs.filter(l => l.date === todayStr && (l.loc || 'tartus') === loc);
+    const todayByPeriod = { morning: 0, noon: 0, evening: 0, night: 0 };
+    let loggedMins = 0;
+    todayLogs.forEach(l => {
+      loggedMins += (l.mins || 0);
+      distributeLogMinutes(l, null, todayByPeriod);
+    });
+    if (state.activeSession && (state.activeSession.loc || 'tartus') === loc) {
+      const activeMinsNow = Math.max(0, Math.floor((Date.now() - state.activeSession.startTimeMs) / 60000));
+      if (activeMinsNow > 0) {
+        loggedMins += activeMinsNow;
+        const startH = new Date(state.activeSession.startTimeMs).getHours();
+        distributeLogMinutes({ hour: startH, mins: activeMinsNow }, null, todayByPeriod);
+      }
+    }
 
-    const targetDayIdx = isAfterWindow ? ((now.getDay() + 1) % 7) : now.getDay();
-    const profile = getLearnedProfile(targetDayIdx, loc);
+    const rawNowMins = now.getHours() * 60 + now.getMinutes();
     const w = weatherCache[loc];
-    const minT = w?.daily?.temperature_2m_min?.[isAfterWindow ? 1 : 0] || 12;
+    const minT = w?.daily?.temperature_2m_min?.[0] || 12;
     const weatherFactor = Math.max(0.8, 1 + ((15 - minT) * 0.04));
 
-    const todayLogs = state.logs.filter(l => l.date === todayStr && (l.loc || 'tartus') === loc);
-    const activeMinsNow = state.activeSession ? Math.floor((Date.now() - state.activeSession.startTimeMs) / 60000) : 0;
-    const loggedMins = todayLogs.reduce((s, l) => s + l.mins, 0) + activeMinsNow;
+    // حساب المتبقي المتوقع حسب الفترة الحالية والفترات القادمة + خصم كامل التشغيل الفعلي لليوم (صباح/ظهر/مساء)
+    const expectedTotalToday = todayProfile.avgMins * weatherFactor;
+    const totalBudgetRem = Math.max(0, expectedTotalToday - loggedMins);
 
-    const expectedTotalMins = Math.round(profile.avgMins * weatherFactor);
+    let remFromPeriods = 0;
+    const remPartsRaw = [];
+    HEATING_PERIODS.forEach(p => {
+      if (rawNowMins >= p.end) return; // هذه الفترة انتهت اليوم
+      const expectedP = (todayProfile.periodMins[p.key] || 0) * weatherFactor;
+      const doneP = todayByPeriod[p.key] || 0;
+      const unfulfilled = Math.max(0, expectedP - doneP);
+      let remP = 0;
+      if (rawNowMins >= p.start && rawNowMins < p.end) {
+        const fracLeft = (p.end - rawNowMins) / (p.end - p.start);
+        remP = doneP === 0
+          ? Math.min(unfulfilled, Math.max(0, expectedP * Math.min(1, fracLeft * 1.25)))
+          : unfulfilled;
+      } else {
+        remP = unfulfilled;
+      }
+      if (remP >= 5) {
+        remFromPeriods += remP;
+        remPartsRaw.push({ short: p.short, mins: remP });
+      }
+    });
+
+    const cappedTodayRem = remFromPeriods > 0 ? Math.min(remFromPeriods, totalBudgetRem) : totalBudgetRem;
+    const remScale = remFromPeriods > 0 ? (cappedTodayRem / remFromPeriods) : 1;
+    const remParts = remPartsRaw
+      .map(rp => ({ short: rp.short, mins: Math.round(rp.mins * remScale) }))
+      .filter(rp => rp.mins >= 5)
+      .map(rp => `${rp.short} ${rp.mins}د`);
+
+    const isAfterWindow = rat.remEffectiveTotalMins <= 0 && !state.activeSession && cappedTodayRem < 10;
+    const profile = isAfterWindow ? getLearnedProfile(getFormattedDate(1), loc) : todayProfile;
+    const nextMinT = w?.daily?.temperature_2m_min?.[isAfterWindow ? 1 : 0] || minT;
+    const nextWeatherFactor = Math.max(0.8, 1 + ((15 - nextMinT) * 0.04));
+
     const remRunMins = isAfterWindow
-      ? expectedTotalMins
-      : Math.max(30, Math.round(Math.max(expectedTotalMins - loggedMins, expectedTotalMins * remRatio * 0.65)));
+      ? Math.round(profile.avgMins * nextWeatherFactor)
+      : Math.max(0, Math.round(cappedTodayRem));
 
     document.getElementById('remEffectiveTime').textContent = isAfterWindow
       ? 'غداً'
-      : `${(rat.remEffectiveTotalMins / 60).toFixed(1)} س`;
+      : (remRunMins === 0 ? 'مكتمل' : (remRunMins < 60 ? `${remRunMins} د` : `${(remRunMins / 60).toFixed(1)} س`));
 
     if (loc === 'village') {
       const uMazut = calcUsage('mazut_std', remRunMins);
-      document.getElementById('remEstUsage').textContent = `${uMazut.mazutL.toFixed(2)} ل مازوت`;
+      document.getElementById('remEstUsage').textContent = remRunMins > 0 ? `${uMazut.mazutL.toFixed(2)} ل مازوت` : 'مكتمل';
       document.getElementById('remEstCost').textContent = `${uMazut.cost.toFixed(1)} ل.س`;
-      document.getElementById('remDayNote').textContent = `🌿 القرية (${profile.confidence}): ${isAfterWindow ? 'توقع الغد' : 'تشغيل متوقع لما تبقى'} ${(remRunMins/60).toFixed(1)} س.`;
+      document.getElementById('remDayNote').textContent = isAfterWindow
+        ? `🌿 القرية (${profile.confidence}): توقع الغد ${(remRunMins/60).toFixed(1)} س.`
+        : (remRunMins > 0
+          ? `🌿 القرية (${profile.dayTypeLabel}): شُغّل اليوم ${loggedMins}د • متبقي متوقع ${remRunMins}د (${remParts.join(' + ') || 'متابعة'}).`
+          : `✅ القرية (${profile.dayTypeLabel}): شُغّل اليوم ${loggedMins}د — غطّيت روتين اليوم المتوقع.`);
     } else {
-      const guaranteedOnAvail = Math.max(
-        isAfterWindow ? Math.round(rat.effectiveOnHours * 60) : rat.remEffectiveOnMins,
-        Math.round(remRunMins * rat.dutyCycleRatio)
-      );
+      const guaranteedOnAvail = isAfterWindow
+        ? Math.max(Math.round(rat.effectiveOnHours * 60), Math.round(remRunMins * rat.dutyCycleRatio))
+        : Math.min(remRunMins, Math.max(rat.remEffectiveOnMins, Math.round(remRunMins * rat.dutyCycleRatio)));
       const ratioToUse = isAfterWindow ? rat.effectiveElecRatio : rat.remElecRatio;
-      const remElecMins = Math.min(guaranteedOnAvail, Math.round(remRunMins * Math.min(0.85, Math.max(0.30, ratioToUse * 1.25))));
+      const remElecMins = remRunMins > 0
+        ? Math.min(guaranteedOnAvail, Math.round(remRunMins * Math.min(0.85, Math.max(0.30, ratioToUse * 1.25))))
+        : 0;
       const remGasMins = Math.max(0, remRunMins - remElecMins);
 
       const uElec = calcUsage(profile.prefElecKey, remElecMins);
@@ -1449,9 +1677,15 @@
       const eShort = heaters[profile.prefElecKey]?.kw ? `${Math.round(heaters[profile.prefElecKey].kw*1000)}W` : 'كهرباء';
       const gShort = profile.prefGasKey === 'gas_high' ? 'غاز قوي' : 'غاز ضعيف';
 
-      document.getElementById('remEstUsage').textContent = `${uElec.kwh.toFixed(1)}ك.و + ${Math.round(uGas.gasG)}غ`;
+      document.getElementById('remEstUsage').textContent = remRunMins > 0
+        ? `${uElec.kwh.toFixed(1)}ك.و + ${Math.round(uGas.gasG)}غ`
+        : 'مكتمل اليوم';
       document.getElementById('remEstCost').textContent = `${(uElec.cost + uGas.cost).toFixed(1)} ل.س`;
-      document.getElementById('remDayNote').textContent = `🧠 المعالج الذكي (${profile.confidence}): ${isAfterWindow ? 'توقع الغد' : `وصل متبقي ${(guaranteedOnAvail/60).toFixed(1)} س`} ⇐ ⚡${remElecMins}د (${eShort}) + 🔥${remGasMins}د (${gShort}).`;
+      document.getElementById('remDayNote').textContent = isAfterWindow
+        ? `🧠 المعالج الذكي (${profile.confidence}): توقع الغد ⇐ ⚡${remElecMins}د (${eShort}) + 🔥${remGasMins}د (${gShort}).`
+        : (remRunMins > 0
+          ? `🧠 روتينك (${profile.dayTypeLabel}): شُغّل اليوم ${loggedMins}د • متبقي ${remRunMins}د (${remParts.join(' + ') || 'اليوم'}) | وصل متبقي ${(rat.remEffectiveOnMins/60).toFixed(1)}س ⇐ ⚡${remElecMins}د + 🔥${remGasMins}د`
+          : `✅ أنجزتَ اليوم ${loggedMins}د (غطّيت كامل روتين ${profile.dayTypeLabel} المتوقع لليوم).`);
     }
   }
 
@@ -1683,12 +1917,28 @@
         liveSel.value = rat.isPowerOnNow ? 'elec_750' : 'gas_low';
       }
     }
+    if (typeof renderLiveFastControls === 'function') renderLiveFastControls();
+  }
+
+  let selectedLogHour = null;
+  function setLogPeriodHour(hourVal, btnEl = null) {
+    selectedLogHour = hourVal;
+    ['btnHourNow', 'btnHourMorning', 'btnHourNoon', 'btnHourEvening'].forEach(id => {
+      const b = document.getElementById(id);
+      if (b) b.classList.remove('active');
+    });
+    if (btnEl) btnEl.classList.add('active');
+    else {
+      const nowBtn = document.getElementById('btnHourNow');
+      if (nowBtn) nowBtn.classList.add('active');
+    }
   }
 
   function setDateOffset(offset) {
     document.getElementById('logDate').value = getFormattedDate(offset);
     document.getElementById('btnToday').classList.toggle('active', offset === 0);
     document.getElementById('btnYesterday').classList.toggle('active', offset === -1);
+    if (offset === 0) setLogPeriodHour(null, document.getElementById('btnHourNow'));
     onDateChange();
   }
 
@@ -1774,8 +2024,9 @@
 
   function saveLog() {
     const date = document.getElementById('logDate').value;
+    const fb = document.getElementById('manualSaveFeedback');
     if (!isValidDateStr(date)) {
-      alert('⚠️ اختر تاريخاً صحيحاً للجلسة أولاً.');
+      if (fb) { fb.style.display = 'block'; fb.style.borderColor = 'var(--red)'; fb.textContent = '⚠️ اختر تاريخاً صحيحاً للجلسة أولاً.'; }
       return;
     }
     const heater = document.getElementById('logHeater').value;
@@ -1783,18 +2034,19 @@
     const rat = getRationingSchedule();
     const allowOverride = document.getElementById('chkAllowElecWhenOff')?.checked || false;
     if (state.currentLoc === 'tartus' && date === getFormattedDate(0) && !rat.isPowerOnNow && heaters[heater]?.kw > 0 && !allowOverride) {
-      alert('🔌 الكهرباء مقطوعة حالياً! اختر وضع الغاز أو فعّل خيار «تجاوز انقطاع الكهرباء» إذا كانت واصلة استثنائياً.');
+      if (fb) { fb.style.display = 'block'; fb.style.borderColor = 'var(--red)'; fb.textContent = '🔌 الكهرباء مقطوعة حالياً! اختر الغاز أو فعّل «تجاوز انقطاع الكهرباء».'; }
       return;
     }
     const mins = parseInt(document.getElementById('durSlider').value);
     const usage = calcUsage(heater, mins);
     const now = new Date();
+    const chosenHour = selectedLogHour !== null ? selectedLogHour : now.getHours();
 
     state.logs.unshift({
       id: nextLogId(),
       loc: state.currentLoc,
       date,
-      hour: now.getHours(),
+      hour: chosenHour,
       heater,
       mins,
       ...usage
@@ -1802,7 +2054,13 @@
     recomputeGasUsed();
     saveState();
     renderAll();
-    alert('✅ تم تسجيل الجلسة وحفظها في الذاكرة المحلية!');
+    if (fb) {
+      fb.style.display = 'block';
+      fb.style.borderColor = 'var(--green)';
+      fb.textContent = `✅ تم حفظ الجلسة (${heaters[heater]?.name || heater} • ${mins} د — ${usage.cost.toFixed(2)} ل.س) وتحديث المعالج الذكي.`;
+      clearTimeout(fb._timer);
+      fb._timer = setTimeout(() => { fb.style.display = 'none'; }, 4200);
+    }
   }
 
 
@@ -1811,6 +2069,11 @@
     if (!log) return;
     document.getElementById('editLogId').value = log.id;
     document.getElementById('editLogDate').value = log.date;
+    const editHourSel = document.getElementById('editLogHour');
+    if (editHourSel) {
+      const pk = getHourPeriod(log.hour ?? 18);
+      editHourSel.value = pk === 'morning' ? '8' : pk === 'noon' ? '14' : pk === 'night' ? '1' : '20';
+    }
     document.getElementById('editLogLoc').value = log.loc || 'tartus';
     populateEditHeaterOptions(log.heater);
     document.getElementById('editLogMins').value = log.mins;
@@ -1839,6 +2102,8 @@
 
     const oldLog = state.logs[idx];
     const newDate = document.getElementById('editLogDate').value || oldLog.date;
+    const newHourRaw = document.getElementById('editLogHour')?.value;
+    const newHour = newHourRaw !== undefined && newHourRaw !== '' ? Number(newHourRaw) : oldLog.hour;
     const newLoc = document.getElementById('editLogLoc').value || 'tartus';
     const newHeater = document.getElementById('editLogHeater').value;
     const newMins = Math.max(1, parseInt(document.getElementById('editLogMins').value) || oldLog.mins);
@@ -1848,6 +2113,7 @@
     state.logs[idx] = {
       ...oldLog,
       date: newDate,
+      hour: Number.isFinite(newHour) ? newHour : oldLog.hour,
       loc: newLoc,
       heater: newHeater,
       mins: newMins,
@@ -2000,6 +2266,8 @@
     const monthSel = document.getElementById('archiveMonthFilter');
     const statsBox = document.getElementById('archiveSummaryStats');
     const insightBox = document.getElementById('archiveAnalyticsInsight');
+    const devStatsBox = document.getElementById('archiveDeviceStatsBox');
+    const routineStatsBox = document.getElementById('archiveRoutineStatsBox');
     const dailyList = document.getElementById('archiveDailyList');
     if (!monthSel || !dailyList) return;
 
@@ -2025,14 +2293,18 @@
     if (filtered.length === 0) {
       statsBox.innerHTML = '';
       insightBox.innerHTML = 'ℹ️ لا توجد بيانات مسجلة في هذه الفترة بعد.';
+      if (devStatsBox) devStatsBox.innerHTML = 'لا توجد بيانات أجهزة لهذه الفترة.';
+      if (routineStatsBox) routineStatsBox.innerHTML = 'لا توجد بيانات روتين لهذه الفترة.';
       dailyList.innerHTML = '';
       return;
     }
 
-    // تجميع يومي
+    // تجميع يومي + إحصائيات الأجهزة والفترات
     const byDate = {};
     let totalCost = 0, totalMins = 0, elecMins = 0, gasMins = 0, mazutMins = 0;
-    const heaterUsageMins = {};
+    let totalKwh = 0, totalGasG = 0, totalMazutL = 0;
+    const deviceStats = {};
+    const periodMinsMap = { morning: 0, noon: 0, evening: 0, night: 0 };
 
     filtered.forEach(l => {
       if (!byDate[l.date]) byDate[l.date] = { date: l.date, mins: 0, cost: 0, kwh: 0, gasG: 0, mazutL: 0, count: 0, locs: new Set() };
@@ -2047,29 +2319,50 @@
 
       totalCost += l.cost || 0;
       totalMins += l.mins || 0;
+      totalKwh += l.kwh || 0;
+      totalGasG += l.gasG || 0;
+      totalMazutL += l.mazutL || 0;
       if ((l.kwh || 0) > 0) elecMins += l.mins || 0;
       if ((l.gasG || 0) > 0) gasMins += l.mins || 0;
       if ((l.mazutL || 0) > 0) mazutMins += l.mins || 0;
-      heaterUsageMins[l.heater] = (heaterUsageMins[l.heater] || 0) + (l.mins || 0);
+
+      if (!deviceStats[l.heater]) {
+        deviceStats[l.heater] = { key: l.heater, mins: 0, cost: 0, count: 0, kwh: 0, gasG: 0, mazutL: 0 };
+      }
+      deviceStats[l.heater].mins += l.mins || 0;
+      deviceStats[l.heater].cost += l.cost || 0;
+      deviceStats[l.heater].kwh += l.kwh || 0;
+      deviceStats[l.heater].gasG += l.gasG || 0;
+      deviceStats[l.heater].mazutL += l.mazutL || 0;
+      deviceStats[l.heater].count += 1;
+
+      distributeLogMinutes(l, null, periodMinsMap);
     });
 
     const daysArr = Object.values(byDate).sort((a, b) => b.date.localeCompare(a.date));
     const badgeEl = document.getElementById('archiveDaysCountBadge');
     if (badgeEl) badgeEl.textContent = `${daysArr.length} يوم`;
     const avgDailyCost = totalCost / daysArr.length;
-    const topHeaterEntry = Object.entries(heaterUsageMins).sort((a, b) => b[1] - a[1])[0];
-    const topHeaterName = topHeaterEntry ? (heaters[topHeaterEntry[0]]?.name || topHeaterEntry[0]) : '--';
+    const totalHours = totalMins / 60;
+    const avgHourlyCost = totalHours > 0 ? (totalCost / totalHours) : 0;
+
+    const sortedDevices = Object.values(deviceStats).sort((a, b) => b.mins - a.mins);
+    const topHeaterEntry = sortedDevices[0];
+    const topHeaterName = topHeaterEntry ? (heaters[topHeaterEntry.key]?.name || topHeaterEntry.key) : '--';
 
     statsBox.innerHTML = `
       <div class="stat-box"><div class="stat-val" style="color:var(--accent);">${totalCost.toFixed(1)}</div><div class="stat-lbl">إجمالي الفترة (ل.س)</div></div>
       <div class="stat-box"><div class="stat-val" style="color:var(--blue);">${avgDailyCost.toFixed(1)}</div><div class="stat-lbl">متوسط اليوم (${daysArr.length} يوم)</div></div>
-      <div class="stat-box"><div class="stat-val" style="color:var(--green);">${(totalMins/60).toFixed(1)} س</div><div class="stat-lbl">ساعات التدفئة</div></div>
+      <div class="stat-box"><div class="stat-val" style="color:var(--green);">${totalHours.toFixed(1)} س</div><div class="stat-lbl">ساعات التدفئة (${filtered.length} جلسة)</div></div>
+      <div class="stat-box"><div class="stat-val" style="color:var(--yellow);">${avgHourlyCost.toFixed(1)}</div><div class="stat-lbl">متوسط كلفة الساعة (ل.س/س)</div></div>
+      <div class="stat-box"><div class="stat-val" style="font-size:0.86rem;">⚡${totalKwh.toFixed(1)} | 🔥${(totalGasG/1000).toFixed(2)}</div><div class="stat-lbl">كهرباء (ك.و) | غاز (كغ)</div></div>
+      <div class="stat-box"><div class="stat-val" style="color:var(--green);">${totalMazutL.toFixed(1)} ل</div><div class="stat-lbl">إجمالي المازوت</div></div>
     `;
 
     const elecShare = totalMins > 0 ? Math.round((elecMins / totalMins) * 100) : 0;
     const gasShare = totalMins > 0 ? Math.round((gasMins / totalMins) * 100) : 0;
+    const mazutShare = totalMins > 0 ? Math.round((mazutMins / totalMins) * 100) : 0;
 
-    // مقارنة متوسط تكلفة اليوم: طرطوس مقابل القرية + دقة التنبؤ
     const tartusDays = daysArr.filter(d => d.locs.has('🏠'));
     const villageDays = daysArr.filter(d => d.locs.has('🌿'));
     const avgTartusDay = tartusDays.length ? (tartusDays.reduce((s, d) => s + d.cost, 0) / tartusDays.length).toFixed(1) : '--';
@@ -2088,25 +2381,103 @@
       accText = `<br>🎯 <b>دقة التنبؤ الذكي:</b> <b>${accPct}%</b> (مقارنة ${histKeys.length} أيام سابقة).`;
     }
 
-    insightBox.innerHTML = `📊 <b>تحليل الفترة:</b> الاعتماد الحراري <b>${elecShare}% كهرباء</b> مقابل <b>${gasShare}% غاز</b> • الأكثر استخداماً: <b>${topHeaterName}</b>.<br>🏠 متوسط يوم طرطوس: <b>${avgTartusDay} ل.س</b> | 🌿 متوسط يوم القرية: <b>${avgVillageDay} ل.س</b>${accText}`;
+    insightBox.innerHTML = `📊 <b>خلاصة الفترة:</b> <b>${elecShare}% كهرباء</b> • <b>${gasShare}% غاز</b>${mazutShare > 0 ? ` • <b>${mazutShare}% مازوت</b>` : ''} | الأكثر استخداماً: <b>${topHeaterName}</b>.<br>🏠 متوسط يوم طرطوس: <b>${avgTartusDay} ل.س</b> | 🌿 متوسط يوم القرية: <b>${avgVillageDay} ل.س</b>${accText}`;
+
+    // تفصيل الأجهزة وكلفة الساعة
+    if (devStatsBox) {
+      devStatsBox.innerHTML = sortedDevices.map(ds => {
+        const hInfo = heaters[ds.key];
+        const name = hInfo?.name || ds.key;
+        const hrs = ds.mins / 60;
+        const pct = totalMins > 0 ? Math.round((ds.mins / totalMins) * 100) : 0;
+        const perHour = hrs > 0 ? (ds.cost / hrs) : 0;
+        const barColor = hInfo?.mazutL > 0 ? 'var(--green)' : (hInfo?.gasG > 0 ? 'var(--accent)' : 'var(--blue)');
+        return `
+          <div class="stat-bar-row">
+            <div class="stat-bar-head">
+              <span style="color:var(--text);"><b>${name}</b> <span style="color:var(--muted); font-size:0.7rem;">(${ds.count}×)</span></span>
+              <span><b>${hrs.toFixed(1)} س</b> (${pct}%) • <b style="color:var(--accent);">${ds.cost.toFixed(1)} ل.س</b> <span style="color:var(--yellow);">(${perHour.toFixed(1)}/س)</span></span>
+            </div>
+            <div class="stat-bar-track"><div class="stat-bar-fill" style="width:${Math.max(3, pct)}%; background:${barColor};"></div></div>
+          </div>`;
+      }).join('');
+    }
+
+    // إحصائيات الروتين اليومي (صباح / ظهر / مساء / ليل + دوام vs عطلة + أرقام قياسية)
+    if (routineStatsBox) {
+      const pOrder = [
+        { key: 'morning', label: '🌅 الصباح (05:00 – 12:00)', color: 'var(--yellow)' },
+        { key: 'noon',    label: '☀️ الظهر / العودة (12:00 – 17:00)', color: 'var(--accent)' },
+        { key: 'evening', label: '🌙 المساء / السهرة (17:00 – 00:00)', color: 'var(--blue)' },
+        { key: 'night',   label: '🌌 منتصف الليل (00:00 – 05:00)', color: 'var(--purple)' }
+      ];
+      const periodBarsHtml = pOrder.map(p => {
+        const mins = periodMinsMap[p.key] || 0;
+        const pct = totalMins > 0 ? Math.round((mins / totalMins) * 100) : 0;
+        const avgDayMins = Math.round(mins / daysArr.length);
+        return `
+          <div class="stat-bar-row">
+            <div class="stat-bar-head">
+              <span style="color:var(--text);">${p.label}</span>
+              <span><b>${(mins/60).toFixed(1)} س</b> (${pct}%) • <span style="color:var(--muted);">معدل ${avgDayMins} د/يوم</span></span>
+            </div>
+            <div class="stat-bar-track"><div class="stat-bar-fill" style="width:${Math.max(2, pct)}%; background:${p.color};"></div></div>
+          </div>`;
+      }).join('');
+
+      const workDays = daysArr.filter(d => !isHolidayDate(d.date));
+      const holDays = daysArr.filter(d => isHolidayDate(d.date));
+      const workAvgHrs = workDays.length ? (workDays.reduce((s, d) => s + d.mins, 0) / workDays.length / 60).toFixed(1) : '--';
+      const workAvgCost = workDays.length ? (workDays.reduce((s, d) => s + d.cost, 0) / workDays.length).toFixed(1) : '--';
+      const holAvgHrs = holDays.length ? (holDays.reduce((s, d) => s + d.mins, 0) / holDays.length / 60).toFixed(1) : '--';
+      const holAvgCost = holDays.length ? (holDays.reduce((s, d) => s + d.cost, 0) / holDays.length).toFixed(1) : '--';
+
+      const sortedByCost = [...daysArr].sort((a, b) => b.cost - a.cost);
+      const maxDay = sortedByCost[0];
+      const minDay = sortedByCost[sortedByCost.length - 1];
+      const avgDailyGas = daysArr.length ? (totalGasG / daysArr.length) : 0;
+      const cylWeightG = (parseFloat(state.settings.gasWeight) || 10) * 1000;
+      const estCylDays = avgDailyGas > 10 ? Math.round(cylWeightG / avgDailyGas) : '--';
+      const roomVol = 5.5 * 4.5 * 3; // 74.25 م³
+      const costPerM3Day = (avgDailyCost / roomVol).toFixed(2);
+
+      routineStatsBox.innerHTML = periodBarsHtml + `
+        <div class="grid-2" style="margin-top:10px;">
+          <div class="stat-box" style="padding:7px;">
+            <div class="stat-val" style="font-size:0.86rem; color:var(--blue);">💼 ${workAvgHrs} س / ${workAvgCost} ل.س</div>
+            <div class="stat-lbl">متوسط يوم الدوام (${workDays.length} يوم)</div>
+          </div>
+          <div class="stat-box" style="padding:7px;">
+            <div class="stat-val" style="font-size:0.86rem; color:var(--green);">🏖️ ${holAvgHrs} س / ${holAvgCost} ل.س</div>
+            <div class="stat-lbl">متوسط يوم العطلة (${holDays.length} يوم)</div>
+          </div>
+        </div>
+        <div style="margin-top:8px; font-size:0.73rem; line-height:1.6;">
+          🔺 أعلى يوم: <b>${maxDay.date}</b> (${maxDay.cost.toFixed(1)} ل.س / ${(maxDay.mins/60).toFixed(1)} س) • 🔻 أوفر يوم: <b>${minDay.date}</b> (${minDay.cost.toFixed(1)} ل.س)<br>
+          🛢️ معدل عمر جرة الغاز بهذا النمط: <b>${estCylDays} يوم</b> • 📐 كلفة الغرفة المرجعية (${roomVol} م³): <b>${costPerM3Day} ل.س/م³ يومياً</b>
+        </div>`;
+    }
 
     dailyList.innerHTML = daysArr.map(d => {
-      const dayName = new Date(d.date).toLocaleDateString('ar-SY', { weekday: 'short' });
+      const dayName = parseLocalDate(d.date).toLocaleDateString('ar-SY', { weekday: 'short' });
       const details = [];
       if (d.kwh > 0) details.push(`⚡${d.kwh.toFixed(1)}ك.و`);
       if (d.gasG > 0) details.push(`🔥${Math.round(d.gasG)}غ`);
       if (d.mazutL > 0) details.push(`🛢️${d.mazutL.toFixed(1)}ل`);
 
       const dayIndividualLogs = filtered.filter(l => l.date === d.date);
-      const subRowsHtml = dayIndividualLogs.map(l => `
+      const subRowsHtml = dayIndividualLogs.map(l => {
+        const pTag = getHourPeriod(l.hour ?? 18);
+        const pBadge = pTag === 'morning' ? '🌅' : pTag === 'noon' ? '☀️' : pTag === 'night' ? '🌌' : '🌙';
+        return `
         <div style="display:flex; justify-content:space-between; align-items:center; padding:5px 8px; margin-top:4px; background:var(--card2); border-radius:6px; font-size:0.72rem;">
-          <span>• ${heaters[l.heater]?.name || l.heater} (${l.mins} د) — <b>${l.cost.toFixed(1)} ل.س</b></span>
+          <span>${pBadge} ${heaters[l.heater]?.name || l.heater} (${l.mins} د) — <b>${l.cost.toFixed(1)} ل.س</b></span>
           <div style="display:flex; gap:4px;">
             <button type="button" class="btn-chip" style="padding:2px 6px; font-size:0.66rem; color:var(--blue);" onclick="event.stopPropagation(); openEditModal(${l.id})">تعديل</button>
             <button type="button" class="del-btn" style="padding:2px 6px; font-size:0.66rem;" onclick="event.stopPropagation(); deleteLog(${l.id})">حذف</button>
           </div>
-        </div>
-      `).join('');
+        </div>`;
+      }).join('');
 
       return `
         <div class="archive-day-row" style="flex-direction:column; align-items:stretch; cursor:pointer;" onclick="const el=this.querySelector('.arch-sub'); el.style.display=el.style.display==='none'?'block':'none';">
@@ -2159,7 +2530,8 @@
   }
 
   function renderForecast() {
-    const rat = getRationingSchedule();
+    const curProf = getLearnedProfile(getFormattedDate(0), state.currentLoc);
+    const rat = getRationingSchedule(curProf.hourActivity);
     document.getElementById('rationingTimeline').innerHTML = rat.slots.map(s => `
       <div class="tl-slot" style="background:${s.isOn ? 'var(--green)' : '#334155'};">${s.hour % 3 === 0 ? s.hour : ''}</div>
     `).join('');
@@ -2177,7 +2549,7 @@
 
     for (let i = 0; i < 7; i++) {
       const dStr = dailyDates[i];
-      const dObj = new Date(dStr);
+      const dObj = parseLocalDate(dStr);
       const dHol = isHolidayDate(dStr);
       const dVil = isVillageDate(dStr);
       const minT = dailyTemps[i];
@@ -2186,7 +2558,7 @@
       const weatherFactor = Math.max(0.75, 1 + ((15 - minT) * 0.05));
 
       if (dVil) {
-        const vilProf = getLearnedProfile(dObj.getDay(), 'village');
+        const vilProf = getLearnedProfile(dStr, 'village');
         const adjMins = Math.round(vilProf.avgMins * weatherFactor);
         const uMazut = calcUsage('mazut_std', adjMins);
         weekVillageCost += uMazut.cost;
@@ -2207,8 +2579,8 @@
         continue;
       }
 
-      const tarProf = getLearnedProfile(dObj.getDay(), 'tartus');
-      const holBoost = dHol ? 1.25 : 1.0;
+      const tarProf = getLearnedProfile(dStr, 'tartus');
+      const holBoost = dHol ? 1.15 : 1.0;
       const adjMins = Math.round(tarProf.avgMins * holBoost * weatherFactor);
       // توزيع حسب نسبة الوصل الفعلي ضمن نافذة السهرة والتدفئة
       const elecMins = Math.round(adjMins * Math.min(0.8, rat.effectiveElecRatio * 1.25));
@@ -2246,7 +2618,7 @@
     const gasWeightG = (parseFloat(state.settings.gasWeight) || 10) * 1000;
     const monthEstCylinders = ((weekGasGrams / 7) * 30) / gasWeightG;
 
-    const cycleStart = new Date(state.settings.cycleStartDate || '2026-11-18');
+    const cycleStart = parseLocalDate(state.settings.cycleStartDate || '2026-11-18');
     const cycleEnd = new Date(cycleStart);
     cycleEnd.setDate(cycleStart.getDate() + 60);
     const daysLeftInCycle = Math.max(0, Math.ceil((cycleEnd - new Date()) / (1000 * 60 * 60 * 24)));
@@ -2288,11 +2660,19 @@
     document.getElementById('finGasCost').textContent = `${gasCost.toFixed(1)} ل.س`;
     document.getElementById('finMazutLiters').textContent = `${mazutLiters.toFixed(1)} ل`;
 
+    const elecMinsAll = tartusLogs.filter(l => (l.kwh || 0) > 0).reduce((s, l) => s + (l.mins || 0), 0);
+    const gasMinsAll = tartusLogs.filter(l => (l.gasG || 0) > 0).reduce((s, l) => s + (l.mins || 0), 0);
+    const mazutMinsAll = villageLogs.reduce((s, l) => s + (l.mins || 0), 0);
+    const elecPerH = elecMinsAll > 0 ? (elecCost / (elecMinsAll / 60)).toFixed(1) : '--';
+    const gasPerH = gasMinsAll > 0 ? (gasCost / (gasMinsAll / 60)).toFixed(1) : '--';
+    const mazutPerH = mazutMinsAll > 0 ? (mazutCost / (mazutMinsAll / 60)).toFixed(1) : '--';
+
     const heaterKwh = getHeaterElecKwhInCycle();
     const curKwh = getTotalCycleKwh();
-    document.getElementById('cycleProjectionText').innerHTML = heaterKwh >= 300
+    document.getElementById('cycleProjectionText').innerHTML = (heaterKwh >= 300
       ? `🚨 المدفأة وحدها استهلكت <b>${heaterKwh.toFixed(1)} ك.و.س</b> وأنهت الشريحة المدعومة!`
-      : `ℹ️ استهلاك المدفأة بالدورة: <b>${heaterKwh.toFixed(1)} ك.و.س</b> | الإجمالي: <b>${curKwh.toFixed(1)} / 300 ك.و.س</b>.`;
+      : `ℹ️ استهلاك المدفأة بالدورة: <b>${heaterKwh.toFixed(1)} ك.و.س</b> | الإجمالي: <b>${curKwh.toFixed(1)} / 300 ك.و.س</b>.`)
+      + `<br>⏱️ متوسط كلفة الساعة الفعلية: ⚡كهرباء <b>${elecPerH} ل.س/س</b> • 🔥غاز <b>${gasPerH} ل.س/س</b> • 🌿مازوت <b>${mazutPerH} ل.س/س</b>.`;
 
     const chartBox = document.getElementById('dailyCostChart');
     const last7 = [];
@@ -2301,7 +2681,7 @@
       const dStr = getFormattedDate(-i);
       const daySum = state.logs.filter(l => l.date === dStr).reduce((s, l) => s + l.cost, 0);
       if (daySum > maxVal) maxVal = daySum;
-      last7.push({ lbl: new Date(dStr).toLocaleDateString('ar-SY', { weekday: 'short' }), val: daySum });
+      last7.push({ lbl: parseLocalDate(dStr).toLocaleDateString('ar-SY', { weekday: 'short' }), val: daySum });
     }
     chartBox.innerHTML = last7.map(d => {
       const hPct = Math.max(5, Math.round((d.val / maxVal) * 85));
@@ -2467,6 +2847,7 @@
       preCutoffMins: parseInt(document.getElementById('setPreCutoffMins')?.value) || 0,
       workdayAutoOffTime: document.getElementById('setWorkdayAutoOffTime')?.value || '09:30'
     };
+    _lastFastControlSig = '';
     saveState();
     populateHeaterDropdown();
     renderAll();
@@ -2554,7 +2935,20 @@
     } catch (e) {}
   }
 
-  function startLiveSession(forcedHeaterKey = null) {
+  let _liveToastTimer = null;
+  function showLiveToast(msg, isWarn = false) {
+    const el = document.getElementById('liveToastMsg');
+    if (!el) return;
+    el.textContent = msg;
+    el.style.display = 'block';
+    el.style.borderColor = isWarn ? 'var(--yellow)' : 'var(--green)';
+    el.style.background = isWarn ? 'rgba(245, 158, 11, 0.16)' : 'rgba(16, 185, 129, 0.15)';
+    el.style.color = isWarn ? '#fde68a' : '#a7f3d0';
+    clearTimeout(_liveToastTimer);
+    _liveToastTimer = setTimeout(() => { el.style.display = 'none'; }, 4500);
+  }
+
+  function startLiveSession(forcedHeaterKey = null, silent = false) {
     const heaterKey = forcedHeaterKey || document.getElementById('liveQuickDeviceSelect').value;
     const heaters = getHeatersMap();
     const dev = heaters[heaterKey];
@@ -2562,7 +2956,7 @@
 
     const rat = getRationingSchedule();
     if (state.currentLoc === 'tartus' && !rat.isPowerOnNow && dev.kw > 0) {
-      alert('🔌 الكهرباء مقطوعة حالياً حسب جدول التقنين! لا يمكن بدء جلسة كهربائية إلا بعد وصل الكهرباء أو تصحيح الحالة من الشريط العلوي.');
+      showLiveToast('🔌 الكهرباء مقطوعة حالياً حسب الجدول! اضغط «وصلت الآن؟» بالأعلى إذا وصلت.', true);
       return;
     }
     const nowMs = Date.now();
@@ -2580,8 +2974,10 @@
       isElectric: dev.kw > 0
     };
     cutoffAlertPlayed = false;
+    toggleOtherSwitchBox(false);
     saveState();
     updateLiveSessionUI();
+    if (!silent) showLiveToast(`▶️ بدأ التشغيل الحي: ${dev.name}`);
   }
 
   function finalizeActiveSession(customEndMs = null) {
@@ -2613,32 +3009,84 @@
     const res = finalizeActiveSession();
     if (res) {
       const hName = getHeatersMap()[res.heater]?.name || res.heater;
-      alert(`✅ تم إيقاف وحفظ الجلسة: ${hName} لمدة ${res.elapsedMins} دقيقة (${res.usage.cost.toFixed(2)} ل.س).`);
+      showLiveToast(`✅ تم إيقاف وحفظ الجلسة: ${hName} (${res.elapsedMins} د — ${res.usage.cost.toFixed(2)} ل.س)`);
     }
     updateLiveSessionUI();
   }
 
-  function switchLiveDeviceMidSession() {
-    const res = finalizeActiveSession();
-    if (res) {
-      const nextDev = prompt('تم حفظ الفترة السابقة! اختر الجهاز الجديد:\n1 = شمعة 750W\n2 = شمعتان 1500W\n3 = غاز ضعيف\n4 = غاز قوي', '1');
-      const mapChoice = { '1': 'elec_750', '2': 'elec_1500', '3': 'gas_low', '4': 'gas_high' };
-      if (mapChoice[nextDev]) {
-        startLiveSession(mapChoice[nextDev]);
-        return;
-      }
+  function quickSwitchLiveDevice(newKey) {
+    if (!state.activeSession) {
+      startLiveSession(newKey);
+      return;
     }
-    updateLiveSessionUI();
+    if (state.activeSession.heater === newKey) return;
+    const heaters = getHeatersMap();
+    const newDev = heaters[newKey];
+    if (!newDev) return;
+    const loc = state.activeSession.loc || state.currentLoc;
+    const rat = getRationingSchedule();
+    if (loc === 'tartus' && !rat.isPowerOnNow && newDev.kw > 0) {
+      showLiveToast('🔌 الكهرباء مقطوعة حالياً! اضغط «وصلت الآن؟» لتفعيل أوضاع الكهرباء.', true);
+      return;
+    }
+    const elapsedMs = Date.now() - state.activeSession.startTimeMs;
+    if (elapsedMs < 15000) {
+      state.activeSession.heater = newKey;
+      state.activeSession.isElectric = newDev.kw > 0;
+      state.activeSession.expectedCutoffMs = (newDev.kw > 0 && loc === 'tartus' && rat.isPowerOnNow)
+        ? Date.now() + (rat.minsUntilChange * 60 * 1000)
+        : null;
+      cutoffAlertPlayed = false;
+      toggleOtherSwitchBox(false);
+      saveState();
+      updateLiveSessionUI();
+      showLiveToast(`🔄 تم التعديل الفوري إلى: ${newDev.name}`);
+      return;
+    }
+    const oldName = heaters[state.activeSession.heater]?.name || state.activeSession.heater;
+    const res = finalizeActiveSession();
+    startLiveSession(newKey, true);
+    if (res) {
+      showLiveToast(`✅ حُفظ ${res.elapsedMins}د (${oldName}) ⇐ بدأ الآن: ${newDev.name}`);
+    }
+  }
+
+  function toggleOtherSwitchBox(show) {
+    const box = document.getElementById('liveOtherSwitchBox');
+    if (!box) return;
+    if (show === undefined) show = box.style.display === 'none';
+    box.style.display = show ? 'block' : 'none';
+    if (show) {
+      const sel = document.getElementById('liveOtherSwitchSelect');
+      const heaters = getHeatersMap();
+      const loc = state.activeSession?.loc || state.currentLoc;
+      const rat = getRationingSchedule();
+      sel.innerHTML = Object.entries(heaters)
+        .filter(([k, h]) => h.loc === loc && k !== state.activeSession?.heater)
+        .map(([k, h]) => {
+          const offLocked = (loc === 'tartus' && !rat.isPowerOnNow && h.kw > 0);
+          return `<option value="${k}" ${offLocked ? 'disabled' : ''}>${h.name}${offLocked ? ' (مقطوعة)' : ''}</option>`;
+        }).join('');
+    }
+  }
+
+  function confirmOtherSwitch() {
+    const sel = document.getElementById('liveOtherSwitchSelect');
+    if (sel && sel.value) quickSwitchLiveDevice(sel.value);
+  }
+
+  function switchLiveDeviceMidSession() {
+    toggleOtherSwitchBox();
   }
 
   function confirmCutoffAndSwitchToGas(gasKey = 'gas_low') {
     if (!state.activeSession) return;
-    // نحفظ جلسة الكهرباء حتى لحظة القطع المجدولة (أو الآن أيهما أقرب)
     const cutoffEnd = state.activeSession.expectedCutoffMs && state.activeSession.expectedCutoffMs < Date.now()
       ? state.activeSession.expectedCutoffMs
       : Date.now();
-    finalizeActiveSession(cutoffEnd);
-    startLiveSession(gasKey);
+    const res = finalizeActiveSession(cutoffEnd);
+    startLiveSession(gasKey, true);
+    if (res) showLiveToast(`⚡ حُفظت الكهرباء (${res.elapsedMins}د) ⇐ تم التحويل للغاز (ضعيف)`);
   }
 
   function confirmCutoffAndStop() {
@@ -2648,7 +3096,7 @@
       : Date.now();
     const res = finalizeActiveSession(cutoffEnd);
     if (res) {
-      alert(`✅ تم حفظ جلسة الكهرباء (${res.elapsedMins} دقيقة — ${res.usage.cost.toFixed(2)} ل.س) وإيقاف التدفئة.`);
+      showLiveToast(`✅ تم حفظ جلسة الكهرباء (${res.elapsedMins} د — ${res.usage.cost.toFixed(2)} ل.س) وإيقاف التدفئة.`);
     }
     updateLiveSessionUI();
   }
@@ -2686,10 +3134,99 @@
         const hName = getHeatersMap()[res.heater]?.name || res.heater;
         const timeFormatted = `${String(offH).padStart(2,'0')}:${String(offM).padStart(2,'0')}`;
         playSoftChime();
-        alert(`🏢 إنهاء ذكي تلقائي (يوم دوام): تم إغلاق جلسة "${hName}" عند الساعة ${timeFormatted} صباحاً (${res.elapsedMins} دقيقة — ${res.usage.cost.toFixed(2)} ل.س).`);
+        showLiveToast(`🏢 إنهاء ذكي تلقائي (يوم دوام ${timeFormatted}): حُفظت "${hName}" (${res.elapsedMins} د — ${res.usage.cost.toFixed(2)} ل.س).`);
       }
       updateLiveSessionUI();
     }
+  }
+
+  let _lastFastControlSig = '';
+  function renderLiveFastControls() {
+    const loc = state.activeSession ? (state.activeSession.loc || state.currentLoc) : state.currentLoc;
+    const rat = getRationingSchedule();
+    const activeKey = state.activeSession ? state.activeSession.heater : '';
+    const sig = `${loc}|${rat.isPowerOnNow}|${activeKey}`;
+    if (sig === _lastFastControlSig) return;
+    _lastFastControlSig = sig;
+
+    const fastStartEl = document.getElementById('liveFastStartBar');
+    if (fastStartEl) {
+      const candleW = Math.round(parseFloat(state.settings.elecCandleW) || 750);
+      const startPresets = loc === 'village'
+        ? [
+            { k: 'mazut_high', lbl: '🔥 عيار مرتفع', cls: 'qs-gas' },
+            { k: 'mazut_std',  lbl: '🔥 اعتيادي', cls: '' },
+            { k: 'mazut_low',  lbl: '🌿 تهدئة', cls: 'qs-elec' }
+          ]
+        : (rat.isPowerOnNow
+            ? [
+                { k: 'elec_750',  lbl: `⚡ شمعة ${candleW}W`, cls: 'qs-elec' },
+                { k: 'elec_1500', lbl: '⚡ شمعتين', cls: 'qs-elec' },
+                { k: 'elec_2250', lbl: '⚡ 3 شمعات', cls: 'qs-elec' },
+                { k: 'gas_high',  lbl: '🔥 غاز قوي', cls: 'qs-gas' },
+                { k: 'gas_low',   lbl: '🔥 غاز ضعيف', cls: 'qs-gas' }
+              ]
+            : [
+                { k: 'gas_high',  lbl: '🔥 غاز قوي', cls: 'qs-gas' },
+                { k: 'gas_low',   lbl: '🔥 غاز ضعيف', cls: 'qs-gas' }
+              ]);
+      fastStartEl.innerHTML = startPresets.map(p =>
+        `<button type="button" class="qs-btn ${p.cls}" onclick="startLiveSession('${p.k}')">▶ ${p.lbl}</button>`
+      ).join('');
+    }
+
+    const switchBar = document.getElementById('liveQuickSwitchBar');
+    if (!switchBar || !state.activeSession) return;
+
+    if (loc === 'village') {
+      const vOpts = [
+        { k: 'mazut_high', lbl: '🔥 مرتفع' },
+        { k: 'mazut_std',  lbl: '🔥 اعتيادي' },
+        { k: 'mazut_low',  lbl: '🌿 تقصير/تهدئة' }
+      ];
+      switchBar.innerHTML = `
+        <div class="quick-switch-title"><span>⚡ تعديل العيار بضغطة واحدة (يحفظ الفترة السابقة تلقائياً):</span></div>
+        <div class="quick-switch-row">
+          ${vOpts.map(o => `<button type="button" class="qs-btn ${activeKey === o.k ? 'qs-active' : ''}" onclick="quickSwitchLiveDevice('${o.k}')">${o.lbl}</button>`).join('')}
+        </div>`;
+      return;
+    }
+
+    const isSharedElec = activeKey.startsWith('shared_e');
+    const elecRow = isSharedElec
+      ? [
+          { k: 'shared_e400',  lbl: 'مشتركة 1' },
+          { k: 'shared_e800',  lbl: 'مشتركة 2' },
+          { k: 'shared_e1200', lbl: 'مشتركة 3' }
+        ]
+      : [
+          { k: 'elec_750',  lbl: '1 شمعة' },
+          { k: 'elec_1500', lbl: '2 شمعة' },
+          { k: 'elec_2250', lbl: '3 شمعات' },
+          { k: 'elec_2000', lbl: 'تيربو' }
+        ];
+    const gasRow = [
+      { k: 'gas_high', lbl: '🔥 غاز قوي' },
+      { k: 'gas_low',  lbl: '🔥 غاز ضعيف' }
+    ];
+
+    const elecButtonsHtml = elecRow.map(o => {
+      const isCur = activeKey === o.k;
+      const disabledCls = (!rat.isPowerOnNow && !isCur) ? 'qs-disabled' : '';
+      return `<button type="button" class="qs-btn qs-elec ${isCur ? 'qs-active' : ''} ${disabledCls}" onclick="quickSwitchLiveDevice('${o.k}')">⚡ ${o.lbl}</button>`;
+    }).join('');
+
+    const gasButtonsHtml = gasRow.map(o => {
+      const isCur = activeKey === o.k;
+      return `<button type="button" class="qs-btn qs-gas ${isCur ? 'qs-active' : ''}" onclick="quickSwitchLiveDevice('${o.k}')">${o.lbl}</button>`;
+    }).join('');
+
+    switchBar.innerHTML = `
+      <div class="quick-switch-title">
+        <span>⚡ تبديل فوري بضغطة واحدة (يحفظ المدة السابقة تلقائياً):</span>
+      </div>
+      <div class="quick-switch-row" style="margin-bottom:5px;">${elecButtonsHtml}</div>
+      <div class="quick-switch-row">${gasButtonsHtml}</div>`;
   }
 
   function updateLiveSessionUI() {
@@ -2698,6 +3235,8 @@
     const activeView = document.getElementById('liveActiveView');
     const badge = document.getElementById('liveSessionBadge');
     const rat = getRationingSchedule();
+
+    renderLiveFastControls();
 
     if (!state.activeSession) {
       card.classList.remove('live-running');
@@ -2709,11 +3248,11 @@
 
       const hint = document.getElementById('liveIdleHint');
       if (state.currentLoc === 'tartus' && rat.isPowerOnNow) {
-        hint.innerHTML = `💡 الكهرباء واصلة الآن لمدة <b>${Math.round(rat.minsUntilChange)} دقيقة</b> قادمة؛ اختر شمعة واضغط <b>تشغيل الآن</b> ليتابعها المؤقت تلقائياً.`;
+        hint.innerHTML = `💡 الكهرباء واصلة الآن لمدة <b>${Math.round(rat.minsUntilChange)} دقيقة</b> قادمة؛ اختر شمعة واضغط تشغيل ليتابعها المؤقت تلقائياً.`;
       } else if (state.currentLoc === 'tartus') {
-        hint.innerHTML = `🔌 الكهرباء مقطوعة حالياً؛ يمكنك تشغيل <b>الغاز</b> الآن وحساب استهلاكه بالثواني.`;
+        hint.innerHTML = `🔌 الكهرباء مقطوعة حالياً؛ يمكنك تشغيل <b>الغاز</b> الآن بضغطة واحدة.`;
       } else {
-        hint.innerHTML = `🌿 وضع القرية: يمكنك تشغيل <b>مدفأة المازوت</b> الآن لمتابعة استهلاك الليترات والكلفة مباشرة.`;
+        hint.innerHTML = `🌿 وضع القرية: شغّل <b>مدفأة المازوت</b> لمتابعة الليترات والكلفة مباشرة.`;
       }
       return;
     }
@@ -2748,7 +3287,7 @@
       const cutDate = new Date(state.activeSession.expectedCutoffMs);
       targetEl.textContent = cutDate.toLocaleTimeString('ar-SY', { hour: '2-digit', minute: '2-digit' });
 
-      const preMins = parseInt(state.settings.setPreCutoffMins || state.settings.preCutoffMins || 5);
+      const preMins = Number.isFinite(Number(state.settings.preCutoffMins)) ? Number(state.settings.preCutoffMins) : 5;
       const minsLeftToCut = (state.activeSession.expectedCutoffMs - nowMs) / 60000;
       if (preMins > 0 && minsLeftToCut > 0 && minsLeftToCut <= preMins && !state.activeSession._preWarned) {
         state.activeSession._preWarned = true;
@@ -2885,12 +3424,14 @@
         const localTs = state.lastUpdatedMs || 0;
         const remoteTs = remoteState.lastUpdatedMs || 0;
         if (manualAlert || remoteTs >= localTs || state.logs.length === 0) {
-          state = {
+          state = normalizeState({
             ...state,
             ...remoteState,
             settings: { ...state.settings, ...remoteState.settings }
-          };
-          saveState(true); // حفظ محلي دون إعادة الرفع فوراً
+          });
+          recomputeGasUsed();
+          ensureCycleCurrent();
+          saveState(true, true); // حفظ محلي دون إعادة الرفع أو تعديل البصمة الزمنية
           loadSettingsUI();
           updateLocationUI();
           populateHeaterDropdown();
@@ -3033,6 +3574,8 @@
   }
 
   // التشغيل الأولي
+  if (ensureCycleCurrent()) saveState(true, true);
+  recomputeGasUsed();
   loadSettingsUI();
   updateLocationUI();
   populateHeaterDropdown();
@@ -3053,8 +3596,8 @@
   }, 1000);
   checkSmartWorkdayAutoStop();
   updateLiveSessionUI();
-  fetchWeather('tartus');
-  fetchWeather('village');
+  refreshWeatherIfStale(true);
+  setInterval(() => refreshWeatherIfStale(false), 10 * 60 * 1000);
   if (cloudConfig.githubToken && cloudConfig.gistId) { syncPullFromGist(false); }
   setInterval(checkAndDispatchSmartTelegramAlerts, 60000);
 </script>
